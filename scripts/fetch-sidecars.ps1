@@ -15,8 +15,18 @@ function Get-File($url, $name) {
     Invoke-WebRequest -UseBasicParsing $url -OutFile $path
     return $path
 }
+# Get-FileHash and Expand-Archive fail to load when Windows PowerShell is started
+# from PowerShell 7, so these two use .NET directly.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Expand-Zip($path, $folder) {
+    [IO.Compression.ZipFile]::ExtractToDirectory($path, $folder)
+}
 function Assert-Hash($path, $expected) {
-    if ((Get-FileHash $path -Algorithm SHA256).Hash -ne $expected) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($path)
+    try { $actual = [BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '' }
+    finally { $stream.Dispose(); $sha.Dispose() }
+    if ($actual -ne $expected) {
         throw "$path doesn't match its published checksum. Nothing was installed from it."
     }
 }
@@ -32,13 +42,13 @@ try {
     $deno = Get-File $base 'deno.zip'
     $sum = Get-Content -Raw (Get-File "$base.sha256sum" 'deno.txt')
     Assert-Hash $deno ([regex]::Match($sum, '[0-9A-Fa-f]{64}').Value)
-    Expand-Archive $deno "$tmp\deno"
+    Expand-Zip $deno "$tmp\deno"
     Copy-Item "$tmp\deno\deno.exe" "$out\deno-$triple.exe" -Force
 
     # Pinned to the release Clipdock was tested with.
     $ff = Get-File 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' 'ffmpeg.zip'
     Assert-Hash $ff 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
-    Expand-Archive $ff "$tmp\ffmpeg"
+    Expand-Zip $ff "$tmp\ffmpeg"
     foreach ($tool in 'ffmpeg', 'ffprobe') {
         $exe = Get-ChildItem "$tmp\ffmpeg" -Recurse -Filter "$tool.exe" | Select-Object -First 1
         Copy-Item $exe.FullName "$out\$tool-$triple.exe" -Force
