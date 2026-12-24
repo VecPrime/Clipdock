@@ -8,7 +8,8 @@ import { QueuePanel } from "./components/QueuePanel";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TitleBar } from "./components/TitleBar";
 import { TrimBar } from "./components/TrimBar";
-import { useQueue } from "./hooks/useQueue";
+import { useAppUpdate } from "./hooks/useAppUpdate";
+import { isFinished, useQueue } from "./hooks/useQueue";
 import { api } from "./lib/api";
 import { detectPlatform, extractLinks, PLATFORM_NAMES } from "./lib/links";
 import { DEFAULT_OPTIONS, matchesPreset, presetById, PRESETS, recommendedPreset } from "./lib/options";
@@ -46,6 +47,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
   const input = useRef<HTMLInputElement>(null);
   const request = useRef(0);
   const queue = useQueue(settings.maxParallel);
+  const update = useAppUpdate();
 
   const links = extractLinks(text);
   const batch = links.length > 1;
@@ -133,7 +135,12 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
   return (
     <div className="relative flex h-full flex-col">
       <Backdrop image={image} />
-      <TitleBar onSettings={() => setShowSettings(true)} />
+      <TitleBar
+        onSettings={() => setShowSettings(true)}
+        update={update.ready}
+        updateBlocked={queue.items.some((i) => !isFinished(i))}
+        onUpdate={() => api.installAppUpdate().catch((e) => setNotice(String(e)))}
+      />
       <div className="relative flex shrink-0 justify-center pt-1 pb-4">
         <PlatformSwitcher
           value={tab}
@@ -240,7 +247,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
           <button type="button" aria-label="Dismiss" onClick={() => setNotice("")} className="grid size-7 place-items-center rounded-lg text-soft hover:bg-white/10"><Close /></button>
         </div>
       )}
-      {showSettings && <SettingsSheet settings={settings} onChange={changeSettings} onPickFolder={pickFolder} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsSheet settings={settings} onChange={changeSettings} onPickFolder={pickFolder} onCheckUpdate={update.check} onClose={() => setShowSettings(false)} />}
     </div>
   );
 }

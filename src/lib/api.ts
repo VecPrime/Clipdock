@@ -17,6 +17,9 @@ export const api = {
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   downloaderVersion: () => invoke<string>("downloader_version"),
   updateDownloader: () => invoke<string>("update_downloader"),
+  appVersion: () => invoke<string>("app_version"),
+  prepareAppUpdate: () => invoke<string | null>("prepare_app_update"),
+  installAppUpdate: () => invoke<void>("install_app_update"),
   onProgress: (cb: (e: ProgressEvent) => void) =>
     listen<ProgressEvent>("download-progress", (e) => cb(e.payload)),
 };

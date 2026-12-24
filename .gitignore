@@ -8,3 +8,4 @@ src-tauri/binaries/*
 # Browser cookies work like a password. Never commit them.
 *cookies*.txt
 .env*
+*.key

@@ -5,6 +5,7 @@ mod naming;
 mod process;
 mod settings;
 mod srt;
+mod updates;
 
 use std::path::PathBuf;
 
@@ -17,6 +18,7 @@ use download::{DownloadOutcome, DownloadTask};
 use metadata::VideoInfo;
 use process::{Jobs, Tool};
 use settings::Settings;
+use updates::ReadyUpdate;
 
 #[tauri::command]
 async fn fetch_metadata(app: AppHandle, url: String) -> Result<VideoInfo, String> {
@@ -151,12 +153,42 @@ async fn update_downloader(jobs: State<'_, Jobs>) -> Result<String, String> {
     downloader_version().await
 }
 
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+/// Looks for a newer Clipdock and downloads it. Returns its version once it is
+/// ready to install, or None when this is already the newest.
+#[tauri::command]
+async fn prepare_app_update(
+    app: AppHandle,
+    ready: State<'_, ReadyUpdate>,
+) -> Result<Option<String>, String> {
+    updates::prepare(&app, &ready).await
+}
+
+/// Closes Clipdock, installs the prepared update and opens the new version.
+#[tauri::command]
+async fn install_app_update(
+    app: AppHandle,
+    jobs: State<'_, Jobs>,
+    ready: State<'_, ReadyUpdate>,
+) -> Result<(), String> {
+    if jobs.any_active() {
+        return Err("Wait for current downloads to finish, then update.".into());
+    }
+    updates::install(&app, &ready).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Jobs::default())
+        .manage(ReadyUpdate::default())
         .invoke_handler(tauri::generate_handler![
             fetch_metadata,
             fetch_thumbnail,
@@ -169,6 +201,9 @@ pub fn run() {
             reveal_file,
             downloader_version,
             update_downloader,
+            app_version,
+            prepare_app_update,
+            install_app_update,
         ])
         .build(tauri::generate_context!())
         .expect("Clipdock failed to start")

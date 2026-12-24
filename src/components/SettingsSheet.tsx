@@ -5,13 +5,17 @@ import type { Settings } from "../lib/types";
 import { Segmented, Toggle } from "./controls";
 import { Close } from "./icons";
 
-export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial<Settings>) => void; onPickFolder: () => void; onClose: () => void }) {
-  const { settings, onChange, onPickFolder, onClose } = props;
+export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial<Settings>) => void; onPickFolder: () => void; onCheckUpdate: () => Promise<string | null>; onClose: () => void }) {
+  const { settings, onChange, onPickFolder, onCheckUpdate, onClose } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const [version, setVersion] = useState("");
   const [update, setUpdate] = useState<{ busy: boolean; note: string }>({ busy: false, note: "" });
 
+  const [appVersion, setAppVersion] = useState("");
+  const [appCheck, setAppCheck] = useState<{ busy: boolean; note: string }>({ busy: false, note: "" });
+
   useEffect(() => {
+    void api.appVersion().then(setAppVersion);
     dialog.current?.showModal();
     api.downloaderVersion().then(setVersion, (e) => setUpdate({ busy: false, note: String(e) }));
   }, []);
@@ -24,6 +28,16 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
       setVersion(next);
     } catch (e) {
       setUpdate({ busy: false, note: String(e) });
+    }
+  };
+
+  const checkApp = async () => {
+    setAppCheck({ busy: true, note: "" });
+    try {
+      const next = await onCheckUpdate();
+      setAppCheck({ busy: false, note: next ? `Version ${next} is ready. Choose Restart to update at the top.` : "You have the newest version." });
+    } catch (e) {
+      setAppCheck({ busy: false, note: String(e) });
     }
   };
 
@@ -88,6 +102,14 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
         </div>
 
         <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-5">
+          <div className="min-w-0">
+            <p className="font-medium">Clipdock <span className="font-normal text-soft tabular-nums">{appVersion}</span></p>
+            <p className="text-[12.5px] text-faint" role="status">{appCheck.note || "New versions download by themselves."}</p>
+          </div>
+          <button type="button" className={button} disabled={appCheck.busy} onClick={checkApp}>{appCheck.busy ? "Checking" : "Check now"}</button>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p className="font-medium">Downloader {version && <span className="font-normal text-soft tabular-nums">{version}</span>}</p>
             <p className="text-[12.5px] text-faint" role="status">{update.note || "Update this first when a site stops working."}</p>

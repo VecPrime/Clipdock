@@ -1,76 +1,57 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="112" alt="Clipdock icon">
+
 # Clipdock
 
-Editor-ready downloads from YouTube, Twitch and Instagram. Tauri v2, Rust, React, TypeScript, Tailwind CSS v4.
+**Save YouTube, Twitch and Instagram videos as files your editor opens first time.**
 
-## Build it on Windows
+[![Latest version](https://img.shields.io/github/v/release/VecPrime/Clipdock?style=flat-square&label=version&color=5b7cfa)](https://github.com/VecPrime/Clipdock/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/VecPrime/Clipdock/build.yml?style=flat-square)](https://github.com/VecPrime/Clipdock/actions/workflows/build.yml)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-5b7cfa?style=flat-square)
 
-You need [Node.js 20.19+](https://nodejs.org), [Rust](https://rustup.rs) and the **Desktop development with C++** workload from the Visual Studio Build Tools.
+[**Download for Windows**](https://github.com/VecPrime/Clipdock/releases/latest) &nbsp;&nbsp; [Build it yourself](docs/DEVELOPMENT.md)
 
-```powershell
-npm install
-npm run sidecars        # downloads yt-dlp, FFmpeg, FFprobe and Deno into src-tauri\binaries
-npm run tauri dev       # run it with live reload
-npm run tauri build     # make the release build
-```
+<br>
 
-The build produces:
+<img src="docs/main.png" width="860" alt="Clipdock with a video loaded, a 15 second clip marked on the trim bar, and three downloads in the queue">
 
-- `src-tauri\target\release\bundle\nsis\Clipdock_1.0.0_x64-setup.exe`, the installer to share
-- `src-tauri\target\release\clipdock.exe`, the app itself, which needs the four tools beside it
+</div>
 
-Run the backend tests with `cargo test` inside `src-tauri`.
+## What it does
 
-## Release from GitHub
+- **Reads the link for you.** Paste it and Clipdock spots the site, shows a preview and suggests settings for long or short videos.
+- **Makes editor-ready files.** You get H.264 and AAC in an MP4, or WAV and MP3 for sound, ready for Premiere Pro and CapCut.
+- **Cuts clips to the frame.** Set in and out points and download 25 seconds of a six-hour VOD instead of all of it.
+- **Splits picture and sound.** Save both, only the audio, or silent B-roll.
+- **Takes a whole list.** Paste several links at once and watch the speed and time left for each.
+- **Saves the extras.** Add the thumbnail, subtitles that match your clip, and file names built your way.
+- **Updates itself.** New versions download in the background and install when you restart.
 
-`.github/workflows/build.yml` builds the installer on a Windows machine. Run it by hand from the Actions tab, or push a version tag to also publish a release:
+<div align="center">
+<br>
+<img src="docs/short-form.png" width="700" alt="Clipdock with a vertical Instagram reel loaded and the Short-Form preset suggested">
+</div>
 
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
+## Install
 
-## Layout
+1. Download the `setup.exe` file from the [latest release](https://github.com/VecPrime/Clipdock/releases/latest).
+2. Open it. Everything Clipdock needs is included.
+3. If Windows shows "Windows protected your PC", choose **More info**, then **Run anyway**. It appears because the installer doesn't have a paid signing certificate.
 
-```
-clipdock/
-├─ index.html, package.json, vite.config.ts, tsconfig.json
-├─ scripts/fetch-sidecars.ps1     downloads and checks the bundled tools
-├─ src/                           interface
-│  ├─ App.tsx                     link input, detection, preview, page layout
-│  ├─ index.css                   glass surfaces, platform accents
-│  ├─ hooks/useQueue.ts           scheduling, progress, cancel, retry
-│  ├─ lib/
-│  │  ├─ api.ts                   every call into Rust
-│  │  ├─ links.ts                 platform detection, reading a pasted list
-│  │  ├─ options.ts               presets, choosing a resolution, filename preview
-│  │  ├─ format.ts, types.ts
-│  └─ components/                 PlatformSwitcher, PreviewCard, TrimBar, OptionsPanel,
-│                                 QueuePanel, SettingsSheet, TitleBar, Backdrop, controls
-└─ src-tauri/
-   ├─ tauri.conf.json             window, security policy, bundle.externalBin
-   ├─ capabilities/default.json   what the interface may do
-   ├─ binaries/                   sidecars, named by target triple
-   └─ src/
-      ├─ lib.rs                   the #[tauri::command] functions
-      ├─ metadata.rs              link checks, yt-dlp --dump-json, format detection
-      ├─ download.rs              yt-dlp arguments, progress events, FFmpeg conversion
-      ├─ process.rs               starting tools, streaming output, cancelling
-      ├─ naming.rs, srt.rs, settings.rs, errors.rs
-```
+## If something doesn't work
 
-## Choices worth knowing
+| What you see | What to do |
+| --- | --- |
+| A site stopped working | Open **Settings** and choose **Update** beside the downloader. Sites change often, and this is usually the fix. |
+| A post needs a sign-in | Export a `cookies.txt` file from your browser and choose it in **Settings**. Treat it like a password. |
+| 1440p or 4K takes a long time | YouTube doesn't offer those sizes in H.264, so Clipdock converts them. Choose 1080p, or turn off **Editor-ready files**. |
+| 60 fps is greyed out | The video was made at a lower frame rate. |
 
-- **Deno is bundled as a fourth tool.** yt-dlp needs a JavaScript runtime for full YouTube support.
-- **The interface has no shell permission.** Tools are started only by Rust, with arguments built there, so `capabilities/default.json` grants just events and window controls. `tauri-plugin-shell` isn't used because its kill stops only the first process, and yt-dlp starts several. `process.rs` uses a Windows Job Object to stop them all.
-- **H.264 first.** YouTube offers H.264 only up to 1080p. Larger sizes are downloaded as VP9 or AV1 and converted, which is slow for long videos. Turn off "Editor-ready files" in Settings to skip that.
-- **Clips are re-encoded** so the cut lands on the exact frame.
-- **60 fps means up to 60.** Frames are never invented for a 30 fps source.
-- Settings are stored in `%APPDATA%\app.clipdock.desktop\settings.json`.
+Still stuck? [Open an issue](https://github.com/VecPrime/Clipdock/issues) with the link and the message you see.
 
-## When a site stops working
+## Built with
 
-Sites change often. Open Settings and choose **Update** beside the downloader. That updates yt-dlp without rebuilding the app.
+[Tauri](https://tauri.app), [Rust](https://www.rust-lang.org) and [React](https://react.dev), on top of [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org) and [Deno](https://deno.com). FFmpeg is included under the GPL. The [development guide](docs/DEVELOPMENT.md) covers building, releasing and how the code is laid out.
 
-Some Instagram posts and age-restricted videos need a sign-in. Export a `cookies.txt` file from your browser and choose it in Settings. Treat that file like a password.
-
-Download only what you own or have permission to use. FFmpeg is included under the GPL, so keep its licence terms in mind if you distribute the installer.
+Clipdock isn't connected to YouTube, Twitch or Instagram. Download only what you own or have permission to use.
