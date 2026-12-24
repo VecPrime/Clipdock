@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Backdrop } from "./components/Backdrop";
+import { Alert, Close, Download, Folder, Link } from "./components/icons";
+import { OptionsPanel } from "./components/OptionsPanel";
+import { PlatformSwitcher, type Tab } from "./components/PlatformSwitcher";
+import { PreviewCard } from "./components/PreviewCard";
+import { QueuePanel } from "./components/QueuePanel";
+import { SettingsSheet } from "./components/SettingsSheet";
+import { TitleBar } from "./components/TitleBar";
+import { TrimBar } from "./components/TrimBar";
+import { useQueue } from "./hooks/useQueue";
+import { api } from "./lib/api";
+import { detectPlatform, extractLinks, PLATFORM_NAMES } from "./lib/links";
+import { DEFAULT_OPTIONS, matchesPreset, presetById, PRESETS, recommendedPreset } from "./lib/options";
+import type { Options, Settings, VideoInfo } from "./lib/types";
+
+const PLACEHOLDER: Record<Tab, string> = {
+  auto: "Paste a YouTube, Twitch or Instagram link",
+  youtube: "Paste a YouTube video or Shorts link",
+  twitch: "Paste a Twitch VOD or clip link",
+  instagram: "Paste an Instagram reel or post link",
+};
+
+type Preview =
+  | { state: "empty" }
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  | { state: "ready"; info: VideoInfo; image: string | null };
+
+export default function App() {
+  const [settings, setSettings] = useState<Settings | null>(null);
+  useEffect(() => void api.loadSettings().then(setSettings), []);
+  return settings && <Main settings={settings} setSettings={setSettings} />;
+}
+
+function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
+  const [chosenTab, setChosenTab] = useState<Tab>("auto");
+  const [text, setText] = useState("");
+  const [preview, setPreview] = useState<Preview>({ state: "empty" });
+  const [options, setOptions] = useState<Options>(() => ({
+    ...DEFAULT_OPTIONS,
+    ...presetById(settings.defaultPreset)?.apply,
+  }));
+  const [showSettings, setShowSettings] = useState(false);
+  const [notice, setNotice] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const request = useRef(0);
+  const queue = useQueue(settings.maxParallel);
+
+  const links = extractLinks(text);
+  const batch = links.length > 1;
+  const detected = links.length ? detectPlatform(links[0]) : null;
+  const tab: Tab = detected ?? chosenTab;
+  const info = preview.state === "ready" ? preview.info : null;
+  const image = preview.state === "ready" ? preview.image : null;
+
+  useEffect(() => {
+    document.documentElement.dataset.platform = tab;
+  }, [tab]);
+
+  const changeSettings = useCallback(
+    (change: Partial<Settings>) => {
+      const next = { ...settings, ...change };
+      setSettings(next);
+      api.saveSettings(next).catch((e) => setNotice(String(e)));
+    },
+    [settings, setSettings],
+  );
+
+  // Read a link shortly after it stops changing.
+  const single = !batch ? text.trim() : "";
+  const { defaultPreset, cookiesFile } = settings;
+  useEffect(() => {
+    const mine = ++request.current;
+    if (!single) return setPreview({ state: "empty" });
+    if (!detectPlatform(single)) {
+      // Wait until it looks like a finished address before calling it wrong.
+      const t = setTimeout(() => {
+        if (mine === request.current) setPreview({ state: "error", message: "Paste a link from YouTube, Twitch or Instagram." });
+      }, 700);
+      return () => clearTimeout(t);
+    }
+    setPreview({ state: "loading" });
+    const t = setTimeout(async () => {
+      try {
+        const found = await api.fetchMetadata(single);
+        if (mine !== request.current) return;
+        setPreview({ state: "ready", info: found, image: null });
+        const preset = presetById(defaultPreset || recommendedPreset(found));
+        setOptions((o) => ({ ...o, ...preset?.apply, trim: null, subtitleLang: null }));
+        if (found.thumbnail) {
+          const data = await api.fetchThumbnail(found.thumbnail).catch(() => null);
+          if (mine === request.current) setPreview({ state: "ready", info: found, image: data });
+        }
+      } catch (e) {
+        if (mine === request.current) setPreview({ state: "error", message: String(e) });
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [single, defaultPreset, cookiesFile]);
+
+  // Ctrl+V works anywhere in the window.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el !== input.current && el.closest("input, textarea, dialog")) return;
+      const pasted = e.clipboardData?.getData("text")?.trim();
+      if (!pasted) return;
+      e.preventDefault();
+      // Newlines survive as spaces, so a pasted list stays a list.
+      setText(pasted.replace(/\s+/g, " "));
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  const pickFolder = async () => {
+    const dir = await api.pickFolder(settings.saveDir);
+    if (dir) changeSettings({ saveDir: dir });
+  };
+
+  const add = () => {
+    if (batch) {
+      const shared = { ...options, trim: null, subtitleLang: null };
+      queue.add(links.map((url) => ({ url, platform: detectPlatform(url)!, info: null, image: null, options: shared, settings })));
+      setText("");
+    } else if (info) {
+      queue.add([{ url: info.url, platform: info.platform, info, image, options, settings }]);
+    }
+  };
+
+  const recommended = info ? recommendedPreset(info) : null;
+  return (
+    <div className="relative flex h-full flex-col">
+      <Backdrop image={image} />
+      <TitleBar onSettings={() => setShowSettings(true)} />
+      <div className="relative flex shrink-0 justify-center pt-1 pb-4">
+        <PlatformSwitcher
+          value={tab}
+          onChange={(next) => {
+            setChosenTab(next);
+            // A pasted link decides the platform, so choosing another starts over.
+            if (detected && next !== detected && next !== "auto") setText("");
+            input.current?.focus();
+          }}
+        />
+      </div>
+
+      <main className="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_350px] gap-4 px-4 pb-4">
+        <section aria-label="New download" className="glass flex min-h-0 flex-col rounded-[26px]">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <div className="well flex h-[52px] items-center gap-3 rounded-2xl pr-2 pl-4 transition-colors focus-within:border-accent/70">
+              <span className="text-accent"><Link size={18} /></span>
+              <input
+                ref={input}
+                autoFocus
+                aria-label="Video link"
+                spellCheck={false}
+                className="h-full min-w-0 flex-1 bg-transparent text-[15.5px] select-text placeholder:text-faint focus:outline-none"
+                placeholder={PLACEHOLDER[tab]}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              {text && (
+                <button type="button" aria-label="Clear link" onClick={() => { setText(""); input.current?.focus(); }} className="grid size-9 place-items-center rounded-xl text-soft hover:bg-white/10 hover:text-white"><Close /></button>
+              )}
+            </div>
+
+            <div className="mt-5 min-h-[153px]">
+              {batch ? (
+                <BatchList links={links} />
+              ) : preview.state === "loading" ? (
+                <Loading />
+              ) : preview.state === "error" ? (
+                <div role="alert" className="flex h-[153px] items-center gap-4 rounded-2xl bg-bad/10 px-6 text-[15px]">
+                  <span className="shrink-0 text-bad"><Alert size={24} /></span>
+                  <p className="select-text">{preview.message}</p>
+                </div>
+              ) : preview.state === "ready" ? (
+                <PreviewCard info={preview.info} image={preview.image} />
+              ) : (
+                <div className="flex h-[153px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 text-center">
+                  <p className="text-[17px] font-semibold">Press Ctrl+V to load a video</p>
+                  <p className="mt-1 text-soft">Paste one link to preview it, or a whole list to queue it.</p>
+                </div>
+              )}
+            </div>
+
+            <div role="group" aria-label="Presets" className="mt-5 flex flex-wrap gap-1.5">
+              {PRESETS.map((p) => {
+                const on = matchesPreset(options, p);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setOptions((o) => ({ ...o, ...p.apply }))}
+                    className={`chip ${on ? "!border-accent/60 !bg-accent/20 !text-white" : ""}`}
+                  >
+                    {p.name}
+                    {recommended === p.id && <span className="ml-1.5 text-[12px] font-medium text-accent brightness-125">Suggested</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {info?.duration && !batch && (
+              <div className="mt-5 border-t border-white/10 pt-4">
+                <TrimBar key={info.id} duration={info.duration} trim={options.trim} onChange={(trim) => setOptions((o) => ({ ...o, trim }))} />
+              </div>
+            )}
+            <div className="mt-4 border-t border-white/10 pt-5">
+              <OptionsPanel info={batch ? null : info} options={options} settings={settings} onChange={(c) => setOptions((o) => ({ ...o, ...c }))} onSettings={changeSettings} />
+            </div>
+          </div>
+
+          <div className="flex h-[72px] shrink-0 items-center justify-between gap-4 border-t border-white/10 px-5">
+            <button type="button" onClick={pickFolder} title={settings.saveDir} className="flex min-w-0 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-soft transition-colors hover:bg-white/10 hover:text-white">
+              <Folder size={18} />
+              <span className="truncate">{settings.saveDir || "Choose a folder"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={add}
+              disabled={!batch && !info}
+              className="flex h-11 shrink-0 items-center gap-2.5 rounded-2xl bg-accent px-6 text-[15px] font-semibold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] transition hover:brightness-110 active:scale-[0.98] disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none"
+            >
+              <Download size={18} />
+              {batch ? `Download all ${links.length}` : info && options.trim ? "Download clip" : "Download"}
+            </button>
+          </div>
+        </section>
+
+        <QueuePanel items={queue.items} onCancel={queue.cancel} onRetry={queue.retry} onRemove={queue.remove} onClear={queue.clearFinished} onError={setNotice} />
+      </main>
+
+      {notice && (
+        <div role="alert" className="glass absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl !bg-[#1a1f2ee6] py-2.5 pr-2.5 pl-5">
+          {notice}
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice("")} className="grid size-7 place-items-center rounded-lg text-soft hover:bg-white/10"><Close /></button>
+        </div>
+      )}
+      {showSettings && <SettingsSheet settings={settings} onChange={changeSettings} onPickFolder={pickFolder} onClose={() => setShowSettings(false)} />}
+    </div>
+  );
+}
+
+function BatchList({ links }: { links: string[] }) {
+  return (
+    <div>
+      <h2 className="text-[21px] font-semibold">{links.length} links ready</h2>
+      <p className="mt-1 text-soft">Each one gets the settings below, at the closest quality it has.</p>
+      <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto">
+        {links.map((l) => (
+          <li key={l} className="flex gap-3 rounded-lg bg-black/20 px-3 py-1.5 text-[13px]">
+            <span className="w-20 shrink-0 font-medium">{PLATFORM_NAMES[detectPlatform(l)!]}</span>
+            <span className="truncate text-soft">{l.replace(/^https?:\/\/(www\.)?/, "")}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status" aria-label="Reading the link" className="flex items-center gap-5">
+      <div className="relative h-[153px] w-[272px] shrink-0 overflow-hidden rounded-2xl bg-white/[0.07]">
+        <div className="absolute inset-y-0 w-1/3 animate-sweep bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+      </div>
+      <p className="text-soft">Reading the link. This usually takes a few seconds.</p>
+    </div>
+  );
+}
