@@ -70,4 +70,9 @@ jobs:
           node scripts/latest-json.mjs "$GITHUB_REF_NAME"
           version="${GITHUB_REF_NAME#v}"
           cd src-tauri/target/release/bundle/nsis
-          gh release create "$GITHUB_REF_NAME" "Clipdock_${version}_x64-setup.exe" latest.json --title "Clipdock $version" --generate-notes
+          # The release may already exist if the tag was made from the GitHub website.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "Clipdock_${version}_x64-setup.exe" latest.json --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "Clipdock_${version}_x64-setup.exe" latest.json --title "Clipdock $version" --generate-notes
+          fi
