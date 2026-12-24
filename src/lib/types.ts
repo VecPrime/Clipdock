@@ -42,6 +42,8 @@ export interface Settings {
   editorReady: boolean;
   maxParallel: number;
   cookiesFile: string | null;
+  minimizeToTray: boolean;
+  animations: boolean;
 }
 
 /** What the person asks for. Fitted to each video by `buildTask`. */

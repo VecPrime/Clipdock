@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { useSlider } from "../hooks/useSlider";
 
 export interface Choice<T> {
   value: T;
@@ -20,8 +21,10 @@ export function Segmented<T extends string | number>(props: {
       if (!next.unavailable) return onChange(next.value);
     }
   };
+  const slider = useSlider<HTMLDivElement>('[aria-checked="true"]');
   return (
-    <div role="radiogroup" aria-label={label} className="well flex rounded-xl p-1">
+    <div ref={slider.ref} role="radiogroup" aria-label={label} className="well relative flex rounded-xl p-1">
+      <span aria-hidden style={slider.style} className={`${slider.className} rounded-lg bg-white/[0.17] shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.25)]`} />
       {choices.map((c, i) => {
         const on = c.value === value;
         return (
@@ -42,9 +45,9 @@ export function Segmented<T extends string | number>(props: {
               if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); move(i, 1); }
               if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); move(i, -1); }
             }}
-            className={`h-7 flex-1 rounded-lg px-3 text-[13px] whitespace-nowrap transition-colors duration-200 ${
+            className={`relative h-7 flex-1 rounded-lg px-3 text-[13px] whitespace-nowrap transition-colors duration-300 ${
               on
-                ? "bg-white/[0.17] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.2),0_2px_8px_rgb(0_0_0/0.25)]"
+                ? "font-semibold text-white"
                 : "text-soft hover:text-white disabled:text-white/25"
             }`}
           >
@@ -76,13 +79,13 @@ export function Toggle(props: {
       className="group flex w-full items-center gap-3 text-left disabled:opacity-45"
     >
       <span
-        className={`relative h-[22px] w-[38px] shrink-0 rounded-full border transition-colors duration-200 ${
+        className={`relative h-[22px] w-[38px] shrink-0 rounded-full border transition-colors duration-300 ${
           checked ? "border-transparent bg-accent" : "border-white/15 bg-black/30 group-hover:bg-white/10"
         }`}
       >
         <span
-          className={`absolute top-[2px] left-[2px] size-4 rounded-full transition-transform duration-200 ${
-            checked ? "translate-x-4 bg-ink" : "bg-white/80"
+          className={`absolute top-[2px] left-[2px] size-4 rounded-full transition-[translate,width,background-color] duration-300 ease-[cubic-bezier(0.3,1.45,0.5,1)] group-active:w-5 ${
+            checked ? "translate-x-4 bg-ink group-active:translate-x-3" : "bg-white/80"
           }`}
         />
       </span>

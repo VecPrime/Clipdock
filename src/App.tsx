@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Backdrop } from "./components/Backdrop";
+import { CloseDialog } from "./components/CloseDialog";
 import { Alert, Close, Download, Folder, Link } from "./components/icons";
 import { OptionsPanel } from "./components/OptionsPanel";
 import { PlatformSwitcher, type Tab } from "./components/PlatformSwitcher";
@@ -10,6 +13,7 @@ import { TitleBar } from "./components/TitleBar";
 import { TrimBar } from "./components/TrimBar";
 import { useAppUpdate } from "./hooks/useAppUpdate";
 import { isFinished, useQueue } from "./hooks/useQueue";
+import { useSlider } from "./hooks/useSlider";
 import { api } from "./lib/api";
 import { detectPlatform, extractLinks, PLATFORM_NAMES } from "./lib/links";
 import { DEFAULT_OPTIONS, matchesPreset, presetById, PRESETS, recommendedPreset } from "./lib/options";
@@ -31,7 +35,33 @@ type Preview =
 export default function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   useEffect(() => void api.loadSettings().then(setSettings), []);
-  return settings && <Main settings={settings} setSettings={setSettings} />;
+
+  const loaded = !!settings;
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!loaded) return;
+    // Long enough to read as an animation instead of a flicker.
+    const t = setTimeout(() => {
+      setShown(true);
+      const splash = document.getElementById("splash");
+      splash?.classList.add("done");
+      setTimeout(() => splash?.remove(), 600);
+    }, Math.max(0, 900 - performance.now()));
+    return () => clearTimeout(t);
+  }, [loaded]);
+
+  const animations = settings?.animations;
+  useEffect(() => {
+    document.documentElement.dataset.motion = animations === false ? "off" : "on";
+  }, [animations]);
+
+  return (
+    settings && (
+      <div className={`h-full transition duration-700 ease-out ${shown ? "opacity-100" : "scale-[0.985] opacity-0"}`}>
+        <Main settings={settings} setSettings={setSettings} />
+      </div>
+    )
+  );
 }
 
 function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: Settings) => void }) {
@@ -44,6 +74,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
   }));
   const [showSettings, setShowSettings] = useState(false);
   const [notice, setNotice] = useState("");
+  const [closing, setClosing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const request = useRef(0);
   const queue = useQueue(settings.maxParallel);
@@ -101,6 +132,19 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
     return () => clearTimeout(t);
   }, [single, defaultPreset, cookiesFile]);
 
+  // The X button, Alt+F4 and the taskbar all ask first.
+  useEffect(() => {
+    const off = getCurrentWindow().onCloseRequested((e) => {
+      e.preventDefault();
+      setClosing(true);
+    });
+    const fromTray = listen("ask-to-close", () => setClosing(true));
+    return () => {
+      void off.then((stop) => stop());
+      void fromTray.then((stop) => stop());
+    };
+  }, []);
+
   // Ctrl+V works anywhere in the window.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -131,12 +175,15 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
     }
   };
 
+  const presets = useSlider<HTMLDivElement>('[aria-pressed="true"]');
   const recommended = info ? recommendedPreset(info) : null;
   return (
     <div className="relative flex h-full flex-col">
       <Backdrop image={image} />
       <TitleBar
         onSettings={() => setShowSettings(true)}
+        toTray={settings.minimizeToTray}
+        onError={setNotice}
         update={update.ready}
         updateBlocked={queue.items.some((i) => !isFinished(i))}
         onUpdate={() => api.installAppUpdate().catch((e) => setNotice(String(e)))}
@@ -193,7 +240,8 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
               )}
             </div>
 
-            <div role="group" aria-label="Presets" className="mt-5 flex flex-wrap gap-1.5">
+            <div ref={presets.ref} role="group" aria-label="Presets" className="relative mt-5 flex flex-wrap gap-1.5">
+              <span aria-hidden style={presets.style} className={`${presets.className} rounded-full border border-accent/60 bg-accent/20`} />
               {PRESETS.map((p) => {
                 const on = matchesPreset(options, p);
                 return (
@@ -202,7 +250,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
                     type="button"
                     aria-pressed={on}
                     onClick={() => setOptions((o) => ({ ...o, ...p.apply }))}
-                    className={`chip ${on ? "!border-accent/60 !bg-accent/20 !text-white" : ""}`}
+                    className={`chip relative ${on ? "!border-transparent !bg-transparent !text-white" : ""}`}
                   >
                     {p.name}
                     {recommended === p.id && <span className="ml-1.5 text-[12px] font-medium text-accent brightness-125">Suggested</span>}
@@ -248,6 +296,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
         </div>
       )}
       {showSettings && <SettingsSheet settings={settings} onChange={changeSettings} onPickFolder={pickFolder} onCheckUpdate={update.check} onClose={() => setShowSettings(false)} />}
+      {closing && <CloseDialog busy={queue.items.some((i) => !isFinished(i))} onError={setNotice} onClose={() => setClosing(false)} />}
     </div>
   );
 }

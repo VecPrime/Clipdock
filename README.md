@@ -27,6 +27,7 @@
 - **Takes a whole list.** Paste several links at once and watch the speed and time left for each.
 - **Saves the extras.** Add the thumbnail, subtitles that match your clip, and file names built your way.
 - **Updates itself.** New versions download in the background and install when you restart.
+- **Stays out of the way.** Minimize it to the tray while it works, and it asks before closing.
 
 <div align="center">
 <br>

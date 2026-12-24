@@ -1,8 +1,9 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { api } from "../lib/api";
 import { Close, Minus, Sliders, Square } from "./icons";
 
-export function TitleBar(props: { onSettings: () => void; update: string | null; updateBlocked: boolean; onUpdate: () => void }) {
-  const { onSettings, update, updateBlocked, onUpdate } = props;
+export function TitleBar(props: { onSettings: () => void; update: string | null; updateBlocked: boolean; onUpdate: () => void; toTray: boolean; onError: (message: string) => void }) {
+  const { onSettings, update, updateBlocked, onUpdate, toTray, onError } = props;
   const win = getCurrentWindow();
   const button = "grid h-9 w-11 place-items-center text-soft transition-colors hover:bg-white/10 hover:text-white";
   return (
@@ -24,7 +25,7 @@ export function TitleBar(props: { onSettings: () => void; update: string | null;
       <button type="button" className="mr-2 flex h-7 items-center gap-2 rounded-full px-3 text-[13px] text-soft transition-colors hover:bg-white/10 hover:text-white" onClick={onSettings}>
         <Sliders size={15} /> Settings
       </button>
-      <button type="button" aria-label="Minimize" className={button} onClick={() => win.minimize()}><Minus size={14} /></button>
+      <button type="button" aria-label={toTray ? "Minimize to tray" : "Minimize"} title={toTray ? "Minimize to tray" : undefined} className={button} onClick={() => (toTray ? api.hideToTray().catch((e) => onError(String(e))) : win.minimize())}><Minus size={14} /></button>
       <button type="button" aria-label="Maximize or restore" className={button} onClick={() => win.toggleMaximize()}><Square size={13} /></button>
       <button type="button" aria-label="Close" className={`${button} hover:!bg-[#c42b1c]`} onClick={() => win.close()}><Close size={15} /></button>
     </header>

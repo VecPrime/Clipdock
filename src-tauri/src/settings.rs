@@ -17,6 +17,9 @@ pub struct Settings {
     pub editor_ready: bool,
     pub max_parallel: u32,
     pub cookies_file: Option<String>,
+    /// The minimize button hides to the notification area.
+    pub minimize_to_tray: bool,
+    pub animations: bool,
 }
 
 impl Default for Settings {
@@ -29,6 +32,8 @@ impl Default for Settings {
             editor_ready: true,
             max_parallel: 2,
             cookies_file: None,
+            minimize_to_tray: false,
+            animations: true,
         }
     }
 }

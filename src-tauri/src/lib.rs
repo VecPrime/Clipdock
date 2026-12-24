@@ -5,6 +5,7 @@ mod naming;
 mod process;
 mod settings;
 mod srt;
+mod tray;
 mod updates;
 
 use std::path::PathBuf;
@@ -154,6 +155,16 @@ async fn update_downloader(jobs: State<'_, Jobs>) -> Result<String, String> {
 }
 
 #[tauri::command]
+fn hide_to_tray(app: AppHandle) -> Result<(), String> {
+    tray::hide(&app)
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn app_version(app: AppHandle) -> String {
     app.package_info().version.to_string()
 }
@@ -184,6 +195,8 @@ async fn install_app_update(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Opening Clipdock again brings back the one already running.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -204,6 +217,8 @@ pub fn run() {
             app_version,
             prepare_app_update,
             install_app_update,
+            hide_to_tray,
+            quit_app,
         ])
         .build(tauri::generate_context!())
         .expect("Clipdock failed to start")

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { PRESETS } from "../lib/options";
 import type { Settings } from "../lib/types";
 import { Segmented, Toggle } from "./controls";
 import { Close } from "./icons";
+import { Modal } from "./Modal";
 
 export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial<Settings>) => void; onPickFolder: () => void; onCheckUpdate: () => Promise<string | null>; onClose: () => void }) {
   const { settings, onChange, onPickFolder, onCheckUpdate, onClose } = props;
-  const dialog = useRef<HTMLDialogElement>(null);
   const [version, setVersion] = useState("");
   const [update, setUpdate] = useState<{ busy: boolean; note: string }>({ busy: false, note: "" });
 
@@ -16,7 +16,6 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
 
   useEffect(() => {
     void api.appVersion().then(setAppVersion);
-    dialog.current?.showModal();
     api.downloaderVersion().then(setVersion, (e) => setUpdate({ busy: false, note: String(e) }));
   }, []);
 
@@ -44,17 +43,12 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
   const heading = "mb-2 text-[13px] text-soft";
   const button = "chip shrink-0 rounded-xl disabled:opacity-50";
   return (
-    <dialog
-      ref={dialog}
-      aria-label="Settings"
-      onClose={onClose}
-      onClick={(e) => e.target === dialog.current && dialog.current.close()}
-      className="glass m-auto w-[520px] rounded-[26px] !bg-[#191e2df5] p-0 text-white backdrop:bg-black/50"
-    >
-      <div className="grid gap-5 p-6">
+    <Modal label="Settings" className="max-h-[calc(100%-40px)] w-[520px] overflow-y-auto" onClose={onClose}>
+      {(close) => (
+      <div className="grid gap-4 p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-[19px] font-semibold">Settings</h2>
-          <button type="button" aria-label="Close settings" onClick={() => dialog.current?.close()} className="grid size-8 place-items-center rounded-full text-soft hover:bg-white/10 hover:text-white"><Close /></button>
+          <button type="button" aria-label="Close settings" onClick={close} className="grid size-8 place-items-center rounded-full text-soft hover:bg-white/10 hover:text-white"><Close /></button>
         </div>
 
         <div>
@@ -79,6 +73,11 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
           checked={settings.editorReady}
           onChange={(editorReady) => onChange({ editorReady })}
         />
+
+        <div className="grid grid-cols-2 gap-5">
+          <Toggle label="Minimize to tray" hint="Minimize hides it by the clock." checked={settings.minimizeToTray} onChange={(minimizeToTray) => onChange({ minimizeToTray })} />
+          <Toggle label="Animations" hint="Fades and sliding buttons." checked={settings.animations} onChange={(animations) => onChange({ animations })} />
+        </div>
 
         <div className="grid grid-cols-2 gap-5">
           <div>
@@ -117,6 +116,7 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
           <button type="button" className={button} disabled={update.busy} onClick={runUpdate}>{update.busy ? "Updating" : "Update"}</button>
         </div>
       </div>
-    </dialog>
+      )}
+    </Modal>
   );
 }

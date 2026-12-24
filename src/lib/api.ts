@@ -20,6 +20,8 @@ export const api = {
   appVersion: () => invoke<string>("app_version"),
   prepareAppUpdate: () => invoke<string | null>("prepare_app_update"),
   installAppUpdate: () => invoke<void>("install_app_update"),
+  hideToTray: () => invoke<void>("hide_to_tray"),
+  quitApp: () => invoke<void>("quit_app"),
   onProgress: (cb: (e: ProgressEvent) => void) =>
     listen<ProgressEvent>("download-progress", (e) => cb(e.payload)),
 };
