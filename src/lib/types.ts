@@ -46,6 +46,7 @@ export interface Settings {
   animations: boolean;
   notify: boolean;
   catchLinks: boolean;
+  updateDownloader: boolean;
 }
 
 export interface HistoryEntry {
@@ -57,6 +58,7 @@ export interface HistoryEntry {
   path: string;
   size: number;
   finishedAt: number;
+  trim: Options["trim"];
 }
 
 export interface Playlist {
@@ -76,6 +78,8 @@ export interface Options {
   subtitles: boolean;
   /** Chosen track, or null for the first one the video has. */
   subtitleLang: string | null;
+  /** Cut to 9:16, from 0 (left) to 1 (right). Null leaves the frame alone. */
+  crop: number | null;
 }
 
 export interface DownloadTask {
@@ -101,6 +105,7 @@ export interface DownloadTask {
   videoId: string;
   resolutionLabel: string;
   duration: number | null;
+  crop: number | null;
 }
 
 export interface DownloadOutcome {

@@ -59,6 +59,9 @@ pub struct DownloadTask {
     pub video_id: String,
     pub resolution_label: String,
     pub duration: Option<f64>,
+    /// Cut widescreen video to 9:16. 0 keeps the left edge, 1 the right.
+    #[serde(default)]
+    pub crop: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -462,6 +465,8 @@ struct Probe {
     rate: (u32, u32),
     acodec: Option<String>,
     duration: f64,
+    width: u32,
+    height: u32,
 }
 
 fn parse_probe(json: &Value) -> Probe {
@@ -475,6 +480,8 @@ fn parse_probe(json: &Value) -> Probe {
             Some("video") if p.vcodec.is_none() && s["disposition"]["attached_pic"] != 1 => {
                 p.vcodec = Some(codec);
                 p.pix_fmt = s["pix_fmt"].as_str().unwrap_or("").into();
+                p.width = s["width"].as_u64().unwrap_or(0) as u32;
+                p.height = s["height"].as_u64().unwrap_or(0) as u32;
                 let rate = |k: &str| -> Option<(u32, u32)> {
                     let (n, d) = s[k].as_str()?.split_once('/')?;
                     let (n, d) = (n.parse().ok()?, d.parse().ok()?);
@@ -534,7 +541,9 @@ fn plan_conversion(task: &DownloadTask, p: &Probe, source_ext: &str) -> Result<O
     let keep_audio = task.mode == Mode::Both && p.acodec.is_some();
     let halve = p.fps > f64::from(task.fps) * 1.05;
     let plain = vcodec == "h264" && matches!(p.pix_fmt.as_str(), "yuv420p" | "yuvj420p");
-    let encode_video = halve || (task.editor_ready && !plain);
+    // Only something wider than 9:16 has sides to cut off.
+    let crop = task.crop.filter(|_| u64::from(p.width) * 16 > u64::from(p.height) * 9 + u64::from(p.height) / 10);
+    let encode_video = crop.is_some() || halve || (task.editor_ready && !plain);
     let encode_audio = keep_audio && task.editor_ready && p.acodec.as_deref() != Some("aac");
 
     let mp4_video = encode_video || matches!(vcodec, "h264" | "hevc" | "av1");
@@ -564,7 +573,14 @@ fn plan_conversion(task: &DownloadTask, p: &Probe, source_ext: &str) -> Result<O
         if !rate.is_empty() {
             filter = format!("fps={rate},");
         }
-        filter.push_str("scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p");
+        if let Some(at) = crop {
+            let at = at.clamp(0.0, 1.0);
+            filter.push_str(&format!(
+                "crop=trunc(ih*9/32)*2:ih:(iw-ow)*{at:.3}:0,scale=1080:1920:flags=lanczos,setsar=1,format=yuv420p"
+            ));
+        } else {
+            filter.push_str("scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p");
+        }
         args.extend(s(&["-vf", &filter, "-fps_mode", "cfr"]));
         args.extend(s(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]));
     } else {
@@ -577,6 +593,7 @@ fn plan_conversion(task: &DownloadTask, p: &Probe, source_ext: &str) -> Result<O
         args.extend(s(&["-movflags", "+faststart"]));
     }
     let detail = match (encode_video, halve && plain) {
+        _ if crop.is_some() => "Cropping to 9:16",
         (true, true) => "Converting to a lower frame rate",
         (true, false) => "Converting to H.264",
         _ if drop_audio => "Removing the sound",
@@ -684,13 +701,14 @@ mod tests {
             title: String::new(), creator: String::new(), upload_date: String::new(),
             game: String::new(), video_id: String::new(), resolution_label: String::new(),
             duration: Some(100.0),
+            crop: None,
         }
     }
 
     fn source(v: &str, fps: f64, a: Option<&str>) -> Probe {
         Probe {
             vcodec: Some(v.into()), pix_fmt: "yuv420p".into(), fps, rate: (60000, 1001),
-            acodec: a.map(Into::into), duration: 100.0,
+            acodec: a.map(Into::into), duration: 100.0, width: 1920, height: 1080,
         }
     }
 
@@ -738,6 +756,17 @@ mod tests {
     fn audio_needs_a_sound_track() {
         assert!(plan_conversion(&task(Mode::Audio), &source("h264", 30.0, None), "mp4").is_err());
         assert!(plan(&task(Mode::Audio), &source("h264", 30.0, Some("aac")), "m4a").contains("pcm_s16le"));
+    }
+
+    #[test]
+    fn crops_only_wide_video() {
+        let mut t = task(Mode::Both);
+        t.crop = Some(0.5);
+        let p = plan(&t, &source("h264", 30.0, Some("aac")), "mp4");
+        assert!(p.contains("crop=") && p.contains("scale=1080:1920") && p.contains("-c:a copy"), "{p}");
+        let mut tall = source("h264", 30.0, Some("aac"));
+        (tall.width, tall.height) = (1080, 1920);
+        assert_eq!(plan(&t, &tall, "mp4"), "none");
     }
 
     #[test]

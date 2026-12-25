@@ -6,7 +6,6 @@ import icon from "../../src-tauri/icons/32x32.png?inline";
 export function draggableFile(path: string, onError: (message: string) => void) {
   return {
     draggable: true,
-    title: "Drag into your editor or a folder",
     onDragStart: (e: DragEvent) => {
       // Replace the webview's own drag with a real file drag.
       e.preventDefault();

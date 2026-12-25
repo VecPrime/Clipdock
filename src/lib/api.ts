@@ -17,6 +17,7 @@ export const api = {
   revealFile: (path: string) => invoke<void>("reveal_file", { path }),
   downloaderVersion: () => invoke<string>("downloader_version"),
   updateDownloader: () => invoke<string>("update_downloader"),
+  autoUpdateDownloader: () => invoke<string | null>("auto_update_downloader"),
   appVersion: () => invoke<string>("app_version"),
   prepareAppUpdate: () => invoke<string | null>("prepare_app_update"),
   installAppUpdate: () => invoke<void>("install_app_update"),

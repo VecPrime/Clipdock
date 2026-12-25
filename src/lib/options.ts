@@ -12,6 +12,7 @@ export const DEFAULT_OPTIONS: Options = {
   thumbnail: false,
   subtitles: false,
   subtitleLang: null,
+  crop: null,
 };
 
 export interface Preset {
@@ -77,6 +78,7 @@ export function buildTask(item: QueueItem, info: VideoInfo): DownloadTask {
     videoId: info.id,
     resolutionLabel: resolution ? tierLabel(resolution.tier) : "",
     duration: info.duration,
+    crop: options.mode === "audio" ? null : options.crop,
   };
 }
 

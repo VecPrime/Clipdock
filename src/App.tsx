@@ -92,6 +92,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
         path: outcome.path,
         size: outcome.size,
         finishedAt: Date.now(),
+        trim: item.options.trim,
       });
     },
     [history.add],
@@ -145,7 +146,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
         if (mine !== request.current) return;
         setPreview({ state: "ready", info: found, image: null });
         const preset = presetById(defaultPreset || recommendedPreset(found));
-        setOptions((o) => ({ ...o, ...preset?.apply, trim: null, subtitleLang: null }));
+        setOptions((o) => ({ ...o, ...preset?.apply, trim: null, subtitleLang: null, crop: null }));
         if (found.thumbnail) {
           const data = await api.fetchThumbnail(found.thumbnail).catch(() => null);
           if (mine === request.current) setPreview({ state: "ready", info: found, image: data });
@@ -169,6 +170,20 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
       void fromTray.then((stop) => stop());
     };
   }, []);
+
+  // Keep the downloader current, since sites change under it.
+  const autoUpdate = settings.updateDownloader;
+  useEffect(() => {
+    if (!autoUpdate) return;
+    // A failure is left for next time: the copy already here still works.
+    const run = () => void api.autoUpdateDownloader().catch(() => {});
+    const soon = setTimeout(run, 5_000);
+    const again = setInterval(run, 6 * 60 * 60 * 1000);
+    return () => {
+      clearTimeout(soon);
+      clearInterval(again);
+    };
+  }, [autoUpdate]);
 
   // Offer a link as soon as it's copied, even from another window.
   const known = useRef<string[]>([]);
@@ -331,7 +346,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
               </div>
             )}
             <div className="mt-4 border-t border-white/10 pt-5">
-              <OptionsPanel info={batch ? null : info} options={options} settings={settings} onChange={(c) => setOptions((o) => ({ ...o, ...c }))} onSettings={changeSettings} />
+              <OptionsPanel info={batch ? null : info} image={batch ? null : image} options={options} settings={settings} onChange={(c) => setOptions((o) => ({ ...o, ...c }))} onSettings={changeSettings} />
             </div>
           </div>
 
@@ -352,7 +367,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
           </div>
         </section>
 
-        <QueuePanel items={queue.items} history={history.entries} onForget={history.remove} onClearHistory={history.clear} onAgain={setText} onCancel={queue.cancel} onRetry={queue.retry} onRemove={queue.remove} onClear={queue.clearFinished} onError={setNotice} />
+        <QueuePanel items={queue.items} history={history.entries} onForget={history.remove} onClearHistory={history.clear} onAgain={setText} onAudio={(e, audioFormat) => queue.add([{ url: e.url, platform: e.platform, info: null, image: null, settings, options: { ...options, mode: "audio", audioFormat, trim: e.trim, crop: null, thumbnail: false, subtitles: false, subtitleLang: null } }])} onCancel={queue.cancel} onRetry={queue.retry} onRemove={queue.remove} onClear={queue.clearFinished} onError={setNotice} />
       </main>
 
       {copied && (

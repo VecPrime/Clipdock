@@ -32,6 +32,8 @@
 - **Tells you when it's done.** A Windows notification appears if you're in another app.
 - **Remembers your downloads.** Search the history, or drag a finished file straight into your editor.
 - **Handles playlists.** Pick which videos to grab from a YouTube playlist.
+- **Makes vertical cuts.** Crop widescreen video to 9:16 for Shorts and Reels.
+- **Keeps its downloader fresh.** It updates in the background, so site changes get fixed sooner.
 
 <div align="center">
 <br>

@@ -59,6 +59,9 @@ pub fn tool_path(tool: Tool) -> Result<PathBuf, String> {
     }
 }
 
+/// Held shared while yt-dlp is in use, and alone while it replaces itself.
+pub static TOOL_LOCK: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+
 pub fn command(tool: Tool) -> Result<Command, String> {
     Ok(prepare(Command::new(tool_path(tool)?)))
 }

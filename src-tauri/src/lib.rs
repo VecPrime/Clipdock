@@ -21,12 +21,13 @@ use tauri_plugin_opener::OpenerExt;
 
 use download::{DownloadOutcome, DownloadTask};
 use metadata::VideoInfo;
-use process::{Jobs, Tool};
+use process::{Jobs, Tool, TOOL_LOCK};
 use settings::Settings;
 use updates::ReadyUpdate;
 
 #[tauri::command]
 async fn fetch_metadata(app: AppHandle, url: String) -> Result<VideoInfo, String> {
+    let _tool = TOOL_LOCK.read().await;
     let cookies = settings::load(&app).cookies_file;
     metadata::fetch(&url, cookies.as_deref()).await
 }
@@ -77,6 +78,7 @@ async fn start_download(
 ) -> Result<DownloadOutcome, String> {
     let ctl = jobs.register(&task.id)?;
     let id = task.id.clone();
+    let _tool = TOOL_LOCK.read().await;
     let result = download::run(&app, task, ctl).await;
     jobs.remove(&id);
     result
@@ -100,6 +102,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
 
 #[tauri::command]
 async fn fetch_playlist(app: AppHandle, url: String) -> Result<metadata::Playlist, String> {
+    let _tool = TOOL_LOCK.read().await;
     let cookies = settings::load(&app).cookies_file;
     metadata::playlist(&url, cookies.as_deref()).await
 }
@@ -167,17 +170,27 @@ async fn downloader_version() -> Result<String, String> {
 
 /// Sites change often enough that yt-dlp needs updating more than the app does.
 #[tauri::command]
-async fn update_downloader(jobs: State<'_, Jobs>) -> Result<String, String> {
-    if jobs.any_active() {
-        return Err("Wait for current downloads to finish, then update.".into());
-    }
+async fn update_downloader() -> Result<String, String> {
+    replace_downloader()
+        .await?
+        .ok_or_else(|| "Wait for current downloads to finish, then update.".into())
+}
+
+/// The background version: does nothing when the downloader is busy.
+#[tauri::command]
+async fn auto_update_downloader() -> Result<Option<String>, String> {
+    replace_downloader().await
+}
+
+async fn replace_downloader() -> Result<Option<String>, String> {
+    let Ok(_alone) = TOOL_LOCK.try_write() else { return Ok(None) };
     let mut cmd = process::command(Tool::YtDlp)?;
     cmd.args(["--ignore-config", "-U"]);
     let out = process::output(cmd, 300).await?;
     if !out.success {
         return Err("The update didn't go through. Check your connection and try again.".into());
     }
-    downloader_version().await
+    downloader_version().await.map(Some)
 }
 
 #[tauri::command]
@@ -247,6 +260,7 @@ pub fn run() {
             reveal_file,
             downloader_version,
             update_downloader,
+            auto_update_downloader,
             app_version,
             prepare_app_update,
             install_app_update,

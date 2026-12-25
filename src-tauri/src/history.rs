@@ -20,6 +20,9 @@ pub struct Entry {
     pub size: u64,
     /// Milliseconds since 1970.
     pub finished_at: u64,
+    /// The clip's in and out points, if it was trimmed.
+    #[serde(default)]
+    pub trim: Option<serde_json::Value>,
 }
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {

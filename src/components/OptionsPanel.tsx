@@ -2,15 +2,18 @@ import { tierLabel } from "../lib/format";
 import { fitResolution, pickSubtitle, previewName, STANDARD_TIERS, TOKENS } from "../lib/options";
 import type { Options, Settings, VideoInfo } from "../lib/types";
 import { Row, Segmented, Toggle, type Choice } from "./controls";
+import { CropPicker } from "./CropPicker";
 
 export function OptionsPanel(props: {
   info: VideoInfo | null;
+  image: string | null;
   options: Options;
   settings: Settings;
   onChange: (change: Partial<Options>) => void;
   onSettings: (change: Partial<Settings>) => void;
 }) {
-  const { info, options, settings, onChange, onSettings } = props;
+  const { info, image, options, settings, onChange, onSettings } = props;
+  const aspect = info?.aspectRatio ?? 16 / 9;
   const audioOnly = options.mode === "audio";
   const resolution = info ? fitResolution(info, options.tier) : null;
 
@@ -82,6 +85,16 @@ export function OptionsPanel(props: {
         <p className="-mt-1 pl-[100px] text-[12.5px] text-soft">
           {tierLabel(resolution.tier)} isn't offered in H.264 here, so Clipdock converts it after downloading. Long videos take a while.
         </p>
+      )}
+
+      {/* Video that is already vertical has nothing to crop. */}
+      {!audioOnly && aspect > 0.6 && (
+        <Row label="Shorts">
+          <div className="grid gap-2.5 py-0.5">
+            <Toggle label="Crop to 9:16" hint="1080x1920 for Shorts and Reels" checked={options.crop !== null} onChange={(on) => onChange({ crop: on ? 0.5 : null })} />
+            {options.crop !== null && <CropPicker image={image} aspect={aspect} value={options.crop} onChange={(crop) => onChange({ crop })} />}
+          </div>
+        </Row>
       )}
 
       <Row label="Extras">

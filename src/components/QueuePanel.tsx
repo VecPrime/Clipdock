@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { api } from "../lib/api";
 import { draggableFile } from "../lib/drag";
 import { isFinished } from "../hooks/useQueue";
@@ -7,6 +7,7 @@ import { PLATFORM_NAMES } from "../lib/links";
 import { fitResolution } from "../lib/options";
 import type { HistoryEntry, QueueItem, QueueStatus } from "../lib/types";
 import { Segmented } from "./controls";
+import { ContextMenu, type Menu } from "./ContextMenu";
 import { Close, Folder, Retry } from "./icons";
 
 const BADGE: Record<QueueStatus, { text: string; style: string }> = {
@@ -28,6 +29,7 @@ export function QueuePanel(props: {
   onForget: (id: string) => void;
   onClearHistory: () => void;
   onAgain: (url: string) => void;
+  onAudio: (entry: HistoryEntry, format: "wav" | "mp3") => void;
   onError: (message: string) => void;
 }) {
   const { items, history } = props;
@@ -53,7 +55,7 @@ export function QueuePanel(props: {
         {tab === "history" && history.length > 0 && <ClearHistory onClear={props.onClearHistory} />}
       </div>
       {tab === "history" ? (
-        <History {...props} />
+        <History {...props} onQueued={() => setTab("queue")} />
       ) : items.length === 0 ? (
         <p className="m-auto max-w-[220px] pb-14 text-center text-soft">Downloads appear here. Paste several links at once to line them all up.</p>
       ) : (
@@ -83,8 +85,28 @@ function ClearHistory({ onClear }: { onClear: () => void }) {
 
 const ACTION = "grid size-7 shrink-0 place-items-center rounded-lg text-soft transition-colors hover:bg-white/10 hover:text-white";
 
-function History({ history, onForget, onAgain, onError }: Parameters<typeof QueuePanel>[0]) {
+function History({ history, onForget, onAgain, onAudio, onError, onQueued }: Parameters<typeof QueuePanel>[0] & { onQueued: () => void }) {
   const [search, setSearch] = useState("");
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const reveal = (path: string) => api.revealFile(path).catch((err) => onError(String(err)));
+  const openMenu = (e: MouseEvent, entry: HistoryEntry) => {
+    e.preventDefault();
+    const audio = (format: "wav" | "mp3") => () => {
+      onAudio(entry, format);
+      onQueued();
+    };
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        { label: "Download again as audio (WAV)", run: audio("wav") },
+        { label: "Download again as audio (MP3)", run: audio("mp3") },
+        { label: "Get again", run: () => onAgain(entry.url) },
+        { label: "Show in folder", run: () => reveal(entry.path) },
+        { label: "Remove from history", run: () => onForget(entry.id) },
+      ],
+    });
+  };
   const wanted = search.trim().toLowerCase();
   const found = history.filter((e) => `${e.title} ${PLATFORM_NAMES[e.platform]} ${e.summary}`.toLowerCase().includes(wanted));
   if (!history.length) {
@@ -101,19 +123,20 @@ function History({ history, onForget, onAgain, onError }: Parameters<typeof Queu
       />
       <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 pb-2.5">
         {found.map((e) => (
-          <li key={e.id} {...draggableFile(e.path, onError)} className="cursor-grab rounded-2xl bg-black/25 p-3 select-none">
+          <li key={e.id} {...draggableFile(e.path, onError)} onContextMenu={(event) => openMenu(event, e)} className="cursor-grab rounded-2xl bg-black/25 p-3 select-none">
             <p className="truncate font-medium">{e.title}</p>
             <p className="truncate text-[12.5px] text-soft">{PLATFORM_NAMES[e.platform]}, {e.summary}</p>
             <div className="mt-1 flex items-center gap-1 text-[12.5px] text-faint">
               <span className="min-w-0 flex-1 truncate tabular-nums">{new Date(e.finishedAt).toLocaleDateString()}, {bytes(e.size)}</span>
               <button type="button" className="rounded-lg px-2 py-1 text-soft transition-colors hover:bg-white/10 hover:text-white" onClick={() => onAgain(e.url)}>Get again</button>
-              <button type="button" aria-label="Show in folder" title="Show in folder" className={ACTION} onClick={() => api.revealFile(e.path).catch((err) => onError(String(err)))}><Folder /></button>
+              <button type="button" aria-label="Show in folder" title="Show in folder" className={ACTION} onClick={() => reveal(e.path)}><Folder /></button>
               <button type="button" aria-label="Remove from history" title="Remove from history" className={ACTION} onClick={() => onForget(e.id)}><Close /></button>
             </div>
           </li>
         ))}
         {!found.length && <li className="px-2 py-6 text-center text-soft">Nothing matches that search.</li>}
       </ul>
+      {menu && <ContextMenu menu={menu} onClose={() => setMenu(null)} />}
     </>
   );
 }
@@ -124,7 +147,7 @@ export function summary({ options, info }: QueueItem): string {
     return (options.audioFormat === "wav" ? "WAV audio" : `MP3 audio, ${options.audioBitrate} kbps`) + clip;
   }
   const size = tierLabel((info && fitResolution(info, options.tier)?.tier) ?? options.tier);
-  return `${size} ${options.mode === "video" ? "muted video" : "video"}${clip}`;
+  return `${size} ${options.mode === "video" ? "muted video" : "video"}${options.crop !== null ? ", 9:16" : ""}${clip}`;
 }
 
 function Item({ item, onCancel, onRetry, onRemove, onError }: { item: QueueItem } & Parameters<typeof QueuePanel>[0]) {

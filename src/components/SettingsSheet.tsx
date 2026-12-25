@@ -111,10 +111,12 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="font-medium">Downloader {version && <span className="font-normal text-soft tabular-nums">{version}</span>}</p>
-            <p className="text-[12.5px] text-faint" role="status">{update.note || "Update this first when a site stops working."}</p>
-          </div>
+          <Toggle
+            label={`Downloader ${version}`}
+            hint={update.note || "Updates itself in the background."}
+            checked={settings.updateDownloader}
+            onChange={(updateDownloader) => onChange({ updateDownloader })}
+          />
           <button type="button" className={button} disabled={update.busy} onClick={runUpdate}>{update.busy ? "Updating" : "Update"}</button>
         </div>
       </div>

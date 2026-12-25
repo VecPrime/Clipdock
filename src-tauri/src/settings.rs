@@ -24,6 +24,7 @@ pub struct Settings {
     pub notify: bool,
     /// Offer to download links as they are copied.
     pub catch_links: bool,
+    pub update_downloader: bool,
 }
 
 impl Default for Settings {
@@ -40,6 +41,7 @@ impl Default for Settings {
             animations: true,
             notify: true,
             catch_links: true,
+            update_downloader: true,
         }
     }
 }
