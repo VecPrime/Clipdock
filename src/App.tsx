@@ -7,17 +7,19 @@ import { Alert, Close, Download, Folder, Link } from "./components/icons";
 import { OptionsPanel } from "./components/OptionsPanel";
 import { PlatformSwitcher, type Tab } from "./components/PlatformSwitcher";
 import { PreviewCard } from "./components/PreviewCard";
-import { QueuePanel } from "./components/QueuePanel";
+import { PlaylistPicker } from "./components/PlaylistPicker";
+import { QueuePanel, summary } from "./components/QueuePanel";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TitleBar } from "./components/TitleBar";
 import { TrimBar } from "./components/TrimBar";
 import { useAppUpdate } from "./hooks/useAppUpdate";
+import { useHistory } from "./hooks/useHistory";
 import { isFinished, useQueue } from "./hooks/useQueue";
 import { useSlider } from "./hooks/useSlider";
 import { api } from "./lib/api";
-import { detectPlatform, extractLinks, PLATFORM_NAMES } from "./lib/links";
+import { detectPlatform, extractLinks, isPlaylist, PLATFORM_NAMES } from "./lib/links";
 import { DEFAULT_OPTIONS, matchesPreset, presetById, PRESETS, recommendedPreset } from "./lib/options";
-import type { Options, Settings, VideoInfo } from "./lib/types";
+import type { DownloadOutcome, Options, Playlist, QueueItem, Settings, VideoInfo } from "./lib/types";
 
 const PLACEHOLDER: Record<Tab, string> = {
   auto: "Paste a YouTube, Twitch or Instagram link",
@@ -30,6 +32,7 @@ type Preview =
   | { state: "empty" }
   | { state: "loading" }
   | { state: "error"; message: string }
+  | { state: "playlist"; list: Playlist; picked: Set<string> }
   | { state: "ready"; info: VideoInfo; image: string | null };
 
 export default function App() {
@@ -77,7 +80,24 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
   const [closing, setClosing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const request = useRef(0);
-  const queue = useQueue(settings.maxParallel);
+  const history = useHistory(setNotice);
+  const remember = useCallback(
+    (item: QueueItem, outcome: DownloadOutcome) => {
+      history.add({
+        id: item.id,
+        url: item.url,
+        platform: item.platform,
+        title: item.info?.title ?? item.url,
+        summary: summary(item),
+        path: outcome.path,
+        size: outcome.size,
+        finishedAt: Date.now(),
+      });
+    },
+    [history.add],
+  );
+  const queue = useQueue(settings.maxParallel, remember);
+  const [copied, setCopied] = useState("");
   const update = useAppUpdate();
 
   const links = extractLinks(text);
@@ -116,6 +136,11 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
     setPreview({ state: "loading" });
     const t = setTimeout(async () => {
       try {
+        if (isPlaylist(single)) {
+          const list = await api.fetchPlaylist(single);
+          if (mine === request.current) setPreview({ state: "playlist", list, picked: new Set(list.entries.map((e) => e.url)) });
+          return;
+        }
         const found = await api.fetchMetadata(single);
         if (mine !== request.current) return;
         setPreview({ state: "ready", info: found, image: null });
@@ -145,6 +170,38 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
     };
   }, []);
 
+  // Offer a link as soon as it's copied, even from another window.
+  const known = useRef<string[]>([]);
+  known.current = [text.trim(), ...queue.items.filter((i) => !isFinished(i)).map((i) => i.url)];
+  const { notify, catchLinks } = settings;
+  useEffect(() => {
+    if (!catchLinks) return setCopied("");
+    const off = api.onLinkCopied(async (url) => {
+      if (!detectPlatform(url) || known.current.includes(url)) return;
+      setCopied(url);
+      if (notify && !(await inFront())) void api.notify("Link copied", "Click to open Clipdock and add it.");
+    });
+    return () => void off.then((stop) => stop());
+  }, [catchLinks, notify]);
+
+  // Say so once everything has finished, if nobody is looking.
+  const reported = useRef(new Set<string>());
+  useEffect(() => {
+    if (queue.items.some((i) => !isFinished(i))) return;
+    const fresh = queue.items.filter((i) => (i.status === "done" || i.status === "error") && !reported.current.has(i.id));
+    fresh.forEach((i) => reported.current.add(i.id));
+    if (!fresh.length || !notify) return;
+    const done = fresh.filter((i) => i.outcome);
+    const failed = fresh.length - done.length;
+    void inFront().then((looking) => {
+      if (looking) return;
+      const one = done.length === 1 && !failed ? done[0] : null;
+      const title = !done.length ? "Download failed" : done.length === 1 ? "Download finished" : `${done.length} downloads finished`;
+      const body = one ? (one.info?.title ?? one.url) : failed ? `${failed} failed. Open Clipdock to see why.` : "Click to open Clipdock.";
+      api.notify(title, body, one?.outcome?.path ?? null).catch((e) => setNotice(String(e)));
+    });
+  }, [queue.items, notify]);
+
   // Ctrl+V works anywhere in the window.
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -165,10 +222,17 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
     if (dir) changeSettings({ saveDir: dir });
   };
 
+  // Links queued without a preview are each read when their turn comes.
+  const queueLinks = (urls: string[]) => {
+    const shared = { ...options, trim: null, subtitleLang: null };
+    queue.add(urls.map((url) => ({ url, platform: detectPlatform(url)!, info: null, image: null, options: shared, settings })));
+  };
+  const picked = preview.state === "playlist" ? preview.list.entries.map((e) => e.url).filter((u) => preview.picked.has(u)) : [];
+  const several = batch ? links : picked;
+
   const add = () => {
-    if (batch) {
-      const shared = { ...options, trim: null, subtitleLang: null };
-      queue.add(links.map((url) => ({ url, platform: detectPlatform(url)!, info: null, image: null, options: shared, settings })));
+    if (several.length) {
+      queueLinks(several);
       setText("");
     } else if (info) {
       queue.add([{ url: info.url, platform: info.platform, info, image, options, settings }]);
@@ -230,6 +294,8 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
                   <span className="shrink-0 text-bad"><Alert size={24} /></span>
                   <p className="select-text">{preview.message}</p>
                 </div>
+              ) : preview.state === "playlist" ? (
+                <PlaylistPicker list={preview.list} picked={preview.picked} onPick={(next) => setPreview({ ...preview, picked: next })} />
               ) : preview.state === "ready" ? (
                 <PreviewCard info={preview.info} image={preview.image} />
               ) : (
@@ -277,18 +343,29 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
             <button
               type="button"
               onClick={add}
-              disabled={!batch && !info}
+              disabled={!several.length && !info}
               className="flex h-11 shrink-0 items-center gap-2.5 rounded-2xl bg-accent px-6 text-[15px] font-semibold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] transition hover:brightness-110 active:scale-[0.98] disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none"
             >
               <Download size={18} />
-              {batch ? `Download all ${links.length}` : info && options.trim ? "Download clip" : "Download"}
+              {batch ? `Download all ${links.length}` : picked.length ? `Download ${picked.length} ${picked.length === 1 ? "video" : "videos"}` : info && options.trim ? "Download clip" : "Download"}
             </button>
           </div>
         </section>
 
-        <QueuePanel items={queue.items} onCancel={queue.cancel} onRetry={queue.retry} onRemove={queue.remove} onClear={queue.clearFinished} onError={setNotice} />
+        <QueuePanel items={queue.items} history={history.entries} onForget={history.remove} onClearHistory={history.clear} onAgain={setText} onCancel={queue.cancel} onRetry={queue.retry} onRemove={queue.remove} onClear={queue.clearFinished} onError={setNotice} />
       </main>
 
+      {copied && (
+        <div role="status" className="glass absolute top-14 left-1/2 z-30 flex w-[560px] -translate-x-1/2 items-center gap-3 rounded-2xl !bg-[#1a1f2ef2] py-2.5 pr-2.5 pl-4">
+          <span className="text-accent"><Link size={18} /></span>
+          <p className="min-w-0 flex-1 truncate" title={copied}>Copied: {copied.replace(/^https?:\/\/(www\.)?/, "")}</p>
+          <button type="button" className="chip" onClick={() => { setText(copied); setCopied(""); }}>Preview</button>
+          {!isPlaylist(copied) && (
+            <button type="button" className="chip !border-transparent !bg-accent !font-semibold !text-ink" onClick={() => { queueLinks([copied]); setCopied(""); }}>Add to queue</button>
+          )}
+          <button type="button" aria-label="Dismiss" onClick={() => setCopied("")} className="grid size-7 place-items-center rounded-lg text-soft hover:bg-white/10"><Close /></button>
+        </div>
+      )}
       {notice && (
         <div role="alert" className="glass absolute bottom-6 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl !bg-[#1a1f2ee6] py-2.5 pr-2.5 pl-5">
           {notice}
@@ -299,6 +376,11 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
       {closing && <CloseDialog busy={queue.items.some((i) => !isFinished(i))} onError={setNotice} onClose={() => setClosing(false)} />}
     </div>
   );
+}
+
+async function inFront() {
+  const window = getCurrentWindow();
+  return (await window.isVisible()) && (await window.isFocused());
 }
 
 function BatchList({ links }: { links: string[] }) {

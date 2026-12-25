@@ -20,6 +20,10 @@ pub struct Settings {
     /// The minimize button hides to the notification area.
     pub minimize_to_tray: bool,
     pub animations: bool,
+    /// Say when downloads finish while Clipdock is in the background.
+    pub notify: bool,
+    /// Offer to download links as they are copied.
+    pub catch_links: bool,
 }
 
 impl Default for Settings {
@@ -34,6 +38,8 @@ impl Default for Settings {
             cookies_file: None,
             minimize_to_tray: false,
             animations: true,
+            notify: true,
+            catch_links: true,
         }
     }
 }

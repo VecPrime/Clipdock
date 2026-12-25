@@ -134,10 +134,14 @@ pub fn is_short_form(url: &Url, platform: Platform, aspect: Option<f64>, duratio
 
 /// Arguments every yt-dlp run needs.
 pub fn base_args(cookies: Option<&str>) -> Result<Vec<String>, String> {
+    let mut args = common_args(cookies)?;
+    args.extend(["--no-playlist", "--playlist-items", "1"].map(String::from));
+    Ok(args)
+}
+
+fn common_args(cookies: Option<&str>) -> Result<Vec<String>, String> {
     let mut args: Vec<String> = [
         "--ignore-config",
-        "--no-playlist",
-        "--playlist-items", "1",
         // Without this, titles outside the PC's own language arrive garbled.
         "--encoding", "utf-8",
         "--color", "never",
@@ -155,6 +159,70 @@ pub fn base_args(cookies: Option<&str>) -> Result<Vec<String>, String> {
         args.extend(["--cookies".into(), file.into()]);
     }
     Ok(args)
+}
+
+#[derive(serde::Serialize)]
+pub struct PlaylistEntry {
+    pub url: String,
+    pub title: String,
+    pub duration: Option<f64>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Playlist {
+    pub title: String,
+    pub entries: Vec<PlaylistEntry>,
+}
+
+/// The most videos listed from one playlist.
+const PLAYLIST_LIMIT: &str = "200";
+
+pub fn is_playlist(url: &Url) -> bool {
+    url.host_str().is_some_and(|h| h == "youtube.com" || h.ends_with(".youtube.com"))
+        && url.path().trim_end_matches('/') == "/playlist"
+        && url.query_pairs().any(|(k, v)| k == "list" && !v.is_empty())
+}
+
+pub async fn playlist(input: &str, cookies: Option<&str>) -> Result<Playlist, String> {
+    let full = if input.contains("://") { input.trim().to_string() } else { format!("https://{}", input.trim()) };
+    let url = Url::parse(&full).ok().filter(is_playlist).ok_or("Paste a YouTube playlist link.")?;
+    let mut cmd = process::command(Tool::YtDlp)?;
+    cmd.args(common_args(cookies)?)
+        .args(["--flat-playlist", "--playlist-end", PLAYLIST_LIMIT, "--dump-single-json", "--no-warnings", "--"])
+        .arg(url.as_str());
+    let out = process::output(cmd, 120).await?;
+    let json: Value = out
+        .stdout
+        .lines()
+        .find(|l| l.starts_with('{'))
+        .and_then(|l| serde_json::from_str(l).ok())
+        .ok_or_else(|| errors::friendly(&out.stderr))?;
+    let entries = playlist_entries(&json);
+    if entries.is_empty() {
+        return Err("This playlist has no videos that can be downloaded.".into());
+    }
+    let title = text(&json, &["title"]);
+    Ok(Playlist { title: if title.is_empty() { "Playlist".into() } else { title }, entries })
+}
+
+fn playlist_entries(json: &Value) -> Vec<PlaylistEntry> {
+    let Some(list) = json["entries"].as_array() else { return vec![] };
+    list.iter()
+        .filter_map(|e| {
+            let link = e["url"].as_str().or(e["webpage_url"].as_str())?;
+            let (url, _) = check_url(link).ok()?;
+            let title = text(e, &["title"]);
+            // Removed and private videos stay in the list under these names.
+            if matches!(title.as_str(), "[Private video]" | "[Deleted video]") {
+                return None;
+            }
+            Some(PlaylistEntry {
+                url: url.to_string(),
+                title: if title.is_empty() { url.to_string() } else { title },
+                duration: e["duration"].as_f64(),
+            })
+        })
+        .collect()
 }
 
 pub async fn fetch(input: &str, cookies: Option<&str>) -> Result<VideoInfo, String> {
@@ -313,6 +381,19 @@ fn parse(json: &Value, url: &Url, platform: Platform) -> Result<VideoInfo, Strin
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn lists_only_playable_playlist_entries() {
+        let found = playlist_entries(&json!({ "entries": [
+            { "url": "https://www.youtube.com/watch?v=a", "title": "One", "duration": 5 },
+            { "url": "https://www.youtube.com/watch?v=b", "title": "[Private video]" },
+            { "url": "https://example.com/x", "title": "Elsewhere" },
+        ]}));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, "One");
+        assert!(is_playlist(&Url::parse("https://www.youtube.com/playlist?list=PL1").unwrap()));
+        assert!(!is_playlist(&Url::parse("https://www.youtube.com/watch?v=a&list=PL1").unwrap()));
+    }
 
     #[test]
     fn recognises_video_links() {

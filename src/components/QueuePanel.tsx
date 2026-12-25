@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { api } from "../lib/api";
+import { draggableFile } from "../lib/drag";
 import { isFinished } from "../hooks/useQueue";
 import { bytes, clock, tierLabel, timeLeft } from "../lib/format";
+import { PLATFORM_NAMES } from "../lib/links";
 import { fitResolution } from "../lib/options";
-import type { QueueItem, QueueStatus } from "../lib/types";
+import type { HistoryEntry, QueueItem, QueueStatus } from "../lib/types";
+import { Segmented } from "./controls";
 import { Close, Folder, Retry } from "./icons";
 
 const BADGE: Record<QueueStatus, { text: string; style: string }> = {
@@ -16,27 +20,41 @@ const BADGE: Record<QueueStatus, { text: string; style: string }> = {
 
 export function QueuePanel(props: {
   items: QueueItem[];
+  history: HistoryEntry[];
   onCancel: (id: string) => void;
   onRetry: (id: string) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
+  onForget: (id: string) => void;
+  onClearHistory: () => void;
+  onAgain: (url: string) => void;
   onError: (message: string) => void;
 }) {
-  const { items } = props;
+  const { items, history } = props;
+  const [tab, setTab] = useState<"queue" | "history">("queue");
   const waiting = items.filter((i) => !isFinished(i)).length;
   return (
-    <section aria-label="Download queue" className="glass flex min-h-0 flex-col rounded-[26px]">
-      <div className="flex h-14 shrink-0 items-center justify-between pr-3 pl-5">
-        <h2 className="text-[16px] font-semibold">
-          Queue {waiting > 0 && <span className="ml-1 font-normal text-soft tabular-nums">{waiting} left</span>}
-        </h2>
-        {items.some(isFinished) && (
+    <section aria-label="Downloads" className="glass flex min-h-0 flex-col rounded-[26px]">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+        <Segmented
+          label="Show"
+          value={tab}
+          onChange={setTab}
+          choices={[
+            { value: "queue", label: waiting ? `Queue (${waiting})` : "Queue" },
+            { value: "history", label: "History" },
+          ]}
+        />
+        {tab === "queue" && items.some(isFinished) && (
           <button type="button" onClick={props.onClear} className="rounded-full px-3 py-1 text-[13px] text-soft transition-colors hover:bg-white/10 hover:text-white">
             Clear finished
           </button>
         )}
+        {tab === "history" && history.length > 0 && <ClearHistory onClear={props.onClearHistory} />}
       </div>
-      {items.length === 0 ? (
+      {tab === "history" ? (
+        <History {...props} />
+      ) : items.length === 0 ? (
         <p className="m-auto max-w-[220px] pb-14 text-center text-soft">Downloads appear here. Paste several links at once to line them all up.</p>
       ) : (
         <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 pb-2.5">
@@ -47,7 +65,60 @@ export function QueuePanel(props: {
   );
 }
 
-function summary({ options, info }: QueueItem): string {
+/** Takes two clicks, because it can't be undone. The files stay. */
+function ClearHistory({ onClear }: { onClear: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => (sure ? onClear() : setSure(true))}
+      onBlur={() => setSure(false)}
+      onMouseLeave={() => setSure(false)}
+      className={`rounded-full px-3 py-1 text-[13px] transition-colors hover:bg-white/10 ${sure ? "text-bad" : "text-soft hover:text-white"}`}
+    >
+      {sure ? "Click again to clear" : "Clear history"}
+    </button>
+  );
+}
+
+const ACTION = "grid size-7 shrink-0 place-items-center rounded-lg text-soft transition-colors hover:bg-white/10 hover:text-white";
+
+function History({ history, onForget, onAgain, onError }: Parameters<typeof QueuePanel>[0]) {
+  const [search, setSearch] = useState("");
+  const wanted = search.trim().toLowerCase();
+  const found = history.filter((e) => `${e.title} ${PLATFORM_NAMES[e.platform]} ${e.summary}`.toLowerCase().includes(wanted));
+  if (!history.length) {
+    return <p className="m-auto max-w-[220px] pb-14 text-center text-soft">Finished downloads are remembered here.</p>;
+  }
+  return (
+    <>
+      <input
+        aria-label="Search history"
+        placeholder="Search history"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        className="well mx-2.5 mb-2 h-9 shrink-0 rounded-xl px-3 select-text placeholder:text-faint focus:outline-none focus:border-accent/70"
+      />
+      <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 pb-2.5">
+        {found.map((e) => (
+          <li key={e.id} {...draggableFile(e.path, onError)} className="cursor-grab rounded-2xl bg-black/25 p-3 select-none">
+            <p className="truncate font-medium">{e.title}</p>
+            <p className="truncate text-[12.5px] text-soft">{PLATFORM_NAMES[e.platform]}, {e.summary}</p>
+            <div className="mt-1 flex items-center gap-1 text-[12.5px] text-faint">
+              <span className="min-w-0 flex-1 truncate tabular-nums">{new Date(e.finishedAt).toLocaleDateString()}, {bytes(e.size)}</span>
+              <button type="button" className="rounded-lg px-2 py-1 text-soft transition-colors hover:bg-white/10 hover:text-white" onClick={() => onAgain(e.url)}>Get again</button>
+              <button type="button" aria-label="Show in folder" title="Show in folder" className={ACTION} onClick={() => api.revealFile(e.path).catch((err) => onError(String(err)))}><Folder /></button>
+              <button type="button" aria-label="Remove from history" title="Remove from history" className={ACTION} onClick={() => onForget(e.id)}><Close /></button>
+            </div>
+          </li>
+        ))}
+        {!found.length && <li className="px-2 py-6 text-center text-soft">Nothing matches that search.</li>}
+      </ul>
+    </>
+  );
+}
+
+export function summary({ options, info }: QueueItem): string {
   const clip = options.trim ? `, ${clock(options.trim.end - options.trim.start)} clip` : "";
   if (options.mode === "audio") {
     return (options.audioFormat === "wav" ? "WAV audio" : `MP3 audio, ${options.audioBitrate} kbps`) + clip;
@@ -59,17 +130,17 @@ function summary({ options, info }: QueueItem): string {
 function Item({ item, onCancel, onRetry, onRemove, onError }: { item: QueueItem } & Parameters<typeof QueuePanel>[0]) {
   const badge = BADGE[item.status];
   const busy = item.status === "downloading" || item.status === "processing";
-  const action = "grid size-7 shrink-0 place-items-center rounded-lg text-soft transition-colors hover:bg-white/10 hover:text-white";
+  const action = ACTION;
   const facts = [
     item.percent !== null && `${Math.floor(item.percent)}%`,
     item.speed && `${bytes(item.speed)}/s`,
     item.eta !== null && timeLeft(item.eta),
   ].filter(Boolean);
   return (
-    <li className="rounded-2xl bg-black/25 p-3">
+    <li {...(item.outcome ? draggableFile(item.outcome.path, onError) : {})} className={`rounded-2xl bg-black/25 p-3 ${item.outcome ? "cursor-grab select-none" : ""}`}>
       <div className="flex items-start gap-3">
         <div className="size-11 shrink-0 overflow-hidden rounded-lg bg-white/10">
-          {item.image && <img src={item.image} alt="" className="size-full object-cover" />}
+          {item.image && <img src={item.image} alt="" draggable={false} className="size-full object-cover" />}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium" title={item.info?.title ?? item.url}>{item.info?.title ?? item.url.replace(/^https?:\/\/(www\.)?/, "")}</p>

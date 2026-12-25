@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, CANCELLED } from "../lib/api";
 import { buildTask } from "../lib/options";
-import type { QueueItem } from "../lib/types";
+import type { DownloadOutcome, QueueItem } from "../lib/types";
 
 export type NewItem = Pick<QueueItem, "url" | "platform" | "info" | "image" | "options" | "settings">;
 
@@ -18,7 +18,7 @@ const FRESH = {
 const isActive = (i: QueueItem) => i.status === "downloading" || i.status === "processing";
 export const isFinished = (i: QueueItem) => ["done", "error", "cancelled"].includes(i.status);
 
-export function useQueue(maxParallel: number) {
+export function useQueue(maxParallel: number, onDone: (item: QueueItem, outcome: DownloadOutcome) => void) {
   const [items, setItems] = useState<QueueItem[]>([]);
   const running = useRef(new Set<string>());
   const cancelled = useRef(new Set<string>());
@@ -51,6 +51,7 @@ export function useQueue(maxParallel: number) {
         if (cancelled.current.has(id)) throw CANCELLED;
         const outcome = await api.startDownload(buildTask(item, info));
         patch(id, { status: "done", percent: 100, speed: null, eta: null, detail: "", outcome });
+        onDone({ ...item, info }, outcome);
       } catch (e) {
         const stopped = e === CANCELLED || cancelled.current.has(id);
         patch(id, {
@@ -68,7 +69,7 @@ export function useQueue(maxParallel: number) {
         setItems((all) => [...all]);
       }
     },
-    [patch],
+    [patch, onDone],
   );
 
   useEffect(() => {

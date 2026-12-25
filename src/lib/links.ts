@@ -28,3 +28,9 @@ export function extractLinks(text: string): string[] {
     .filter((part) => part.includes("/") && detectPlatform(part) !== null);
   return [...new Set(found)];
 }
+
+export function isPlaylist(link: string): boolean {
+  if (detectPlatform(link) !== "youtube") return false;
+  const url = new URL(link.includes("://") ? link : `https://${link}`);
+  return url.pathname.replace(/\/$/, "") === "/playlist" && !!url.searchParams.get("list");
+}

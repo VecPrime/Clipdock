@@ -1,7 +1,10 @@
+mod clipboard;
 mod download;
 mod errors;
+mod history;
 mod metadata;
 mod naming;
+mod notify;
 mod process;
 mod settings;
 mod srt;
@@ -9,6 +12,7 @@ mod tray;
 mod updates;
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 
 use base64::Engine;
 use tauri::{AppHandle, State};
@@ -90,7 +94,29 @@ fn load_settings(app: AppHandle) -> Settings {
 
 #[tauri::command]
 fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+    clipboard::ENABLED.store(settings.catch_links, Ordering::Relaxed);
     settings::save(&app, &settings)
+}
+
+#[tauri::command]
+async fn fetch_playlist(app: AppHandle, url: String) -> Result<metadata::Playlist, String> {
+    let cookies = settings::load(&app).cookies_file;
+    metadata::playlist(&url, cookies.as_deref()).await
+}
+
+#[tauri::command]
+fn load_history(app: AppHandle) -> Vec<history::Entry> {
+    history::load(&app)
+}
+
+#[tauri::command]
+fn save_history(app: AppHandle, entries: Vec<history::Entry>) -> Result<(), String> {
+    history::save(&app, entries)
+}
+
+#[tauri::command]
+fn notify_user(app: AppHandle, title: String, body: String, reveal: Option<String>) -> Result<(), String> {
+    notify::show(&app, &title, &body, reveal)
 }
 
 #[tauri::command]
@@ -199,6 +225,13 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_drag::init())
+        .setup(|app| {
+            let on = settings::load(app.handle()).catch_links;
+            clipboard::ENABLED.store(on, Ordering::Relaxed);
+            clipboard::watch(app.handle().clone());
+            Ok(())
+        })
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Jobs::default())
         .manage(ReadyUpdate::default())
@@ -219,6 +252,10 @@ pub fn run() {
             install_app_update,
             hide_to_tray,
             quit_app,
+            fetch_playlist,
+            load_history,
+            save_history,
+            notify_user,
         ])
         .build(tauri::generate_context!())
         .expect("Clipdock failed to start")

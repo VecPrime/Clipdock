@@ -28,6 +28,10 @@
 - **Saves the extras.** Add the thumbnail, subtitles that match your clip, and file names built your way.
 - **Updates itself.** New versions download in the background and install when you restart.
 - **Stays out of the way.** Minimize it to the tray while it works, and it asks before closing.
+- **Catches links you copy.** It offers to add them, and only looks at web addresses. Turn this off in Settings.
+- **Tells you when it's done.** A Windows notification appears if you're in another app.
+- **Remembers your downloads.** Search the history, or drag a finished file straight into your editor.
+- **Handles playlists.** Pick which videos to grab from a YouTube playlist.
 
 <div align="center">
 <br>

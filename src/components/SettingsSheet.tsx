@@ -77,6 +77,8 @@ export function SettingsSheet(props: { settings: Settings; onChange: (c: Partial
         <div className="grid grid-cols-2 gap-5">
           <Toggle label="Minimize to tray" hint="Minimize hides it by the clock." checked={settings.minimizeToTray} onChange={(minimizeToTray) => onChange({ minimizeToTray })} />
           <Toggle label="Animations" hint="Fades and sliding buttons." checked={settings.animations} onChange={(animations) => onChange({ animations })} />
+          <Toggle label="Notifications" hint="When downloads finish." checked={settings.notify} onChange={(notify) => onChange({ notify })} />
+          <Toggle label="Catch copied links" hint="Offer links you copy." checked={settings.catchLinks} onChange={(catchLinks) => onChange({ catchLinks })} />
         </div>
 
         <div className="grid grid-cols-2 gap-5">

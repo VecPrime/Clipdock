@@ -44,6 +44,24 @@ export interface Settings {
   cookiesFile: string | null;
   minimizeToTray: boolean;
   animations: boolean;
+  notify: boolean;
+  catchLinks: boolean;
+}
+
+export interface HistoryEntry {
+  id: string;
+  url: string;
+  platform: Platform;
+  title: string;
+  summary: string;
+  path: string;
+  size: number;
+  finishedAt: number;
+}
+
+export interface Playlist {
+  title: string;
+  entries: { url: string; title: string; duration: number | null }[];
 }
 
 /** What the person asks for. Fitted to each video by `buildTask`. */
