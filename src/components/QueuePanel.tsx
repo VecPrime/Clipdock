@@ -7,6 +7,7 @@ import { PLATFORM_NAMES } from "../lib/links";
 import { fitResolution } from "../lib/options";
 import type { HistoryEntry, QueueItem, QueueStatus } from "../lib/types";
 import { Segmented } from "./controls";
+import { CopyDetails } from "./CopyDetails";
 import { ContextMenu, type Menu } from "./ContextMenu";
 import { Close, Folder, Retry } from "./icons";
 
@@ -201,7 +202,12 @@ function Item({ item, onCancel, onRetry, onRemove, onError }: { item: QueueItem 
         <span className="min-w-0 flex-1 truncate text-soft tabular-nums">{busy && (facts.length ? facts.map((f, i) => <span key={i} className="mr-2.5">{f}</span>) : item.detail)}{item.outcome && bytes(item.outcome.size)}</span>
       </div>
       {item.status === "processing" && facts.length > 0 && <p className="mt-1.5 text-[12.5px] text-faint">{item.detail}</p>}
-      {item.error && <p role="alert" className="mt-2 text-[13px] text-bad select-text">{item.error}</p>}
+      {item.error && (
+        <>
+          <p role="alert" className="mt-2 text-[13px] text-bad select-text">{item.error}</p>
+          <div className="mt-2"><CopyDetails url={item.url} message={item.error} settings={summary(item)} onError={onError} /></div>
+        </>
+      )}
       {item.outcome?.warnings.map((w) => <p key={w} className="mt-1.5 text-[12.5px] text-[#ffe0a0]">{w}</p>)}
     </li>
   );

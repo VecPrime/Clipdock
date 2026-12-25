@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipdock, a video downloader for Windows</title>
+<meta name="description" content="Save YouTube, Twitch and Instagram videos as files your editor opens first time.">
+<link rel="icon" href="icon.png">
+<style>
+@font-face { font-family: Figtree; src: url(figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 17px/1.6 Figtree, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(900px 600px at 15% 0, #2b2250, transparent 70%), radial-gradient(800px 600px at 90% 35%, #3a1f3d, transparent 70%), #0b0d14; background-color: #0b0d14; min-height: 100vh; }
+main { max-width: 1000px; margin: 0 auto; padding: 56px 24px 40px; }
+a { color: #b99aff; }
+a:focus-visible { outline: 2px solid #b99aff; outline-offset: 3px; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 19px; }
+.brand img { width: 40px; height: 40px; }
+h1 { font-size: clamp(36px, 6.4vw, 66px); line-height: 1.04; letter-spacing: -0.025em; font-weight: 750; max-width: 15ch; margin: 56px 0 20px; text-wrap: balance; }
+.lead { color: #c3cadb; font-size: 19px; max-width: 52ch; }
+.get { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 32px; }
+.button { display: inline-block; background: #b99aff; color: #0b0d14; font-weight: 750; font-size: 20px; text-decoration: none; padding: 17px 36px; border-radius: 18px; }
+.button:hover { background: #ccb5ff; }
+.small { color: #a3abbf; font-size: 15px; }
+img.shot { display: block; width: 100%; height: auto; border-radius: 18px; border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 30px 80px rgb(0 0 0 / .45); margin-top: 56px; }
+/* The app's trim bar, marking where one part ends and the next begins. */
+.trim { position: relative; height: 34px; margin: 80px 0 40px; border-radius: 8px; background: repeating-linear-gradient(90deg, rgb(255 255 255 / .14) 0 1px, transparent 1px 40px) rgb(255 255 255 / .04); }
+.trim::after { content: ""; position: absolute; inset: 0 46% 0 18%; border: 2px solid #b99aff; border-left-width: 9px; border-right-width: 9px; border-radius: 8px; background: rgb(185 154 255 / .16); }
+h2 { font-size: 30px; line-height: 1.2; letter-spacing: -0.015em; margin-bottom: 24px; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 28px 40px; }
+dt { font-weight: 700; }
+dd { color: #c3cadb; }
+ol { padding-left: 1.3em; max-width: 62ch; }
+li { margin-bottom: 8px; }
+footer { margin-top: 72px; color: #a3abbf; font-size: 14px; max-width: 70ch; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="icon.png" alt="">Clipdock</div>
+  <h1>Save the video, or just the part you need</h1>
+  <p class="lead">Clipdock downloads from YouTube, Twitch and Instagram and gives you files that Premiere Pro and CapCut open first time.</p>
+  <div class="get">
+    <a class="button" id="download" href="https://github.com/VecPrime/Clipdock/releases/latest">Download for Windows</a>
+    <span class="small">Free, for Windows 10 and 11<span id="about"></span></span>
+  </div>
+  <img class="shot" src="main.png" width="1180" height="800" alt="Clipdock downloading one chapter of a Twitch video, with its in and out points marked on the trim bar">
+
+  <div class="trim" aria-hidden="true"></div>
+  <h2>What it does</h2>
+  <dl>
+    <div><dt>Cuts before you download</dt><dd>Set in and out points, or pick a chapter, and take that piece instead of a whole stream.</dd></div>
+    <div><dt>Gives you editor-ready files</dt><dd>MP4 with H.264 and AAC, or WAV and MP3 when you only want the sound.</dd></div>
+    <div><dt>Makes vertical cuts</dt><dd>Crop widescreen video to 9:16 for Shorts and Reels.</dd></div>
+    <div><dt>Takes a whole list</dt><dd>Paste several links or pick videos from a playlist, then let them run.</dd></div>
+    <div><dt>Remembers what you saved</dt><dd>Search your history and drag a file straight into your editor.</dd></div>
+    <div><dt>Keeps itself up to date</dt><dd>New versions of the app and its downloader arrive without another visit here.</dd></div>
+  </dl>
+  <img class="shot" src="short-form.png" width="1180" height="800" alt="Clipdock with a vertical short loaded and the Short-Form preset suggested">
+
+  <div class="trim" aria-hidden="true"></div>
+  <h2>Installing it</h2>
+  <ol>
+    <li>Download the setup file with the button above and open it.</li>
+    <li>If Windows says "Windows protected your PC", choose <strong>More info</strong>, then <strong>Run anyway</strong>. It appears because the installer doesn't have a paid signing certificate.</li>
+    <li>Paste a link.</li>
+  </ol>
+
+  <footer>
+    <p><a href="https://github.com/VecPrime/Clipdock">Source code</a> and <a href="https://github.com/VecPrime/Clipdock/issues">problem reports</a> are on GitHub. Clipdock isn't connected to YouTube, Twitch or Instagram. Download only what you own or have permission to use.</p>
+  </footer>
+</main>
+<script>
+// Point the button straight at the newest installer. If this fails, it still opens the release page.
+fetch("https://api.github.com/repos/VecPrime/Clipdock/releases/latest")
+  .then((r) => (r.ok ? r.json() : Promise.reject()))
+  .then((release) => {
+    const file = release.assets.find((a) => a.name.endsWith("setup.exe"));
+    if (!file) return;
+    document.getElementById("download").href = file.browser_download_url;
+    document.getElementById("about").textContent = `. Version ${release.tag_name.replace(/^v/, "")}, ${Math.round(file.size / 1048576)} MB`;
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

@@ -5,8 +5,10 @@ import { Toggle } from "./controls";
 type Trim = { start: number; end: number };
 const MIN_LENGTH = 0.5;
 
-export function TrimBar(props: { duration: number; trim: Trim | null; onChange: (trim: Trim | null) => void }) {
-  const { duration, trim, onChange } = props;
+export function TrimBar(props: { chapters: { title: string; start: number; end: number }[]; duration: number; trim: Trim | null; onChange: (trim: Trim | null) => void }) {
+  const { chapters, duration, trim, onChange } = props;
+  // Stays on a chapter only while the points still match it.
+  const chapter = chapters.findIndex((c) => trim && Math.abs(c.start - trim.start) < 0.05 && Math.abs(Math.min(c.end, duration) - trim.end) < 0.05);
   const track = useRef<HTMLDivElement>(null);
   const current = trim ?? { start: 0, end: duration };
 
@@ -52,10 +54,26 @@ export function TrimBar(props: { duration: number; trim: Trim | null; onChange: 
 
   return (
     <div>
-      <div className="flex min-h-9 items-center justify-between gap-4">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="shrink-0">
           <Toggle label="Trim to a clip" checked={!!trim} onChange={(on) => onChange(on ? { start: 0, end: duration } : null)} />
         </div>
+        {chapters.length > 0 && (
+          <select
+            aria-label="Trim to a chapter"
+            className="field h-8 max-w-52 min-w-0 px-2 text-[13px]"
+            value={chapter}
+            onChange={(e) => {
+              const c = chapters[Number(e.target.value)];
+              if (c) onChange({ start: c.start, end: Math.min(c.end, duration) });
+            }}
+          >
+            <option value={-1} className="bg-ink">Pick a chapter</option>
+            {chapters.map((c, i) => (
+              <option key={`${i}-${c.start}`} value={i} className="bg-ink">{c.title} ({clock(c.start)})</option>
+            ))}
+          </select>
+        )}
         {trim && (
           <div className="flex items-center gap-2.5 text-[13px] text-soft tabular-nums">
             <TimeField label="In" value={trim.start} onCommit={(t) => set("start", t)} />

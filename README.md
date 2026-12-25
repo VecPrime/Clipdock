@@ -10,11 +10,11 @@
 [![Build](https://img.shields.io/github/actions/workflow/status/VecPrime/Clipdock/build.yml?style=flat-square)](https://github.com/VecPrime/Clipdock/actions/workflows/build.yml)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-5b7cfa?style=flat-square)
 
-[**Download for Windows**](https://github.com/VecPrime/Clipdock/releases/latest) &nbsp;&nbsp; [Build it yourself](docs/DEVELOPMENT.md)
+[**Download for Windows**](https://github.com/VecPrime/Clipdock/releases/latest) &nbsp;&nbsp; [Website](https://vecprime.github.io/Clipdock/) &nbsp;&nbsp; [Build it yourself](docs/DEVELOPMENT.md)
 
 <br>
 
-<img src="docs/main.png" width="860" alt="Clipdock with a video loaded, a 15 second clip marked on the trim bar, and three downloads in the queue">
+<img src="docs/main.png" width="860" alt="Clipdock downloading one chapter of a Twitch video">
 
 </div>
 
@@ -33,11 +33,13 @@
 - **Remembers your downloads.** Search the history, or drag a finished file straight into your editor.
 - **Handles playlists.** Pick which videos to grab from a YouTube playlist.
 - **Makes vertical cuts.** Crop widescreen video to 9:16 for Shorts and Reels.
+- **Cuts by chapter.** Pick a chapter and the in and out points are set for you.
+- **Makes problems easy to report.** Failed downloads have a Copy error details button.
 - **Keeps its downloader fresh.** It updates in the background, so site changes get fixed sooner.
 
 <div align="center">
 <br>
-<img src="docs/short-form.png" width="700" alt="Clipdock with a vertical Instagram reel loaded and the Short-Form preset suggested">
+<img src="docs/short-form.png" width="700" alt="Clipdock with a vertical YouTube short loaded and the Short-Form preset suggested">
 </div>
 
 ## Install

@@ -6,6 +6,7 @@ mod metadata;
 mod naming;
 mod notify;
 mod process;
+mod report;
 mod settings;
 mod srt;
 mod tray;
@@ -105,6 +106,12 @@ async fn fetch_playlist(app: AppHandle, url: String) -> Result<metadata::Playlis
     let _tool = TOOL_LOCK.read().await;
     let cookies = settings::load(&app).cookies_file;
     metadata::playlist(&url, cookies.as_deref()).await
+}
+
+#[tauri::command]
+async fn copy_error_report(app: AppHandle, url: String, message: String, settings: String) -> Result<(), String> {
+    let downloader = downloader_version().await.unwrap_or_else(|_| "unknown".into());
+    report::copy(&app, &url, &message, &settings, &downloader)
 }
 
 #[tauri::command]
@@ -270,6 +277,7 @@ pub fn run() {
             load_history,
             save_history,
             notify_user,
+            copy_error_report,
         ])
         .build(tauri::generate_context!())
         .expect("Clipdock failed to start")

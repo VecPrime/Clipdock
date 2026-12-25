@@ -64,6 +64,33 @@ pub struct VideoInfo {
     pub subtitles: Vec<SubtitleTrack>,
     /// More than one when the link is a multi-part post. Only the first is used.
     pub item_count: u64,
+    /// Empty unless the video is split into at least two.
+    pub chapters: Vec<Chapter>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Chapter {
+    pub title: String,
+    pub start: f64,
+    pub end: f64,
+}
+
+fn chapters(json: &Value) -> Vec<Chapter> {
+    let found: Vec<Chapter> = json["chapters"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let (start, end) = (c["start_time"].as_f64()?, c["end_time"].as_f64()?);
+            let title = text(c, &["title"]);
+            (end - start >= 0.5).then(|| Chapter {
+                title: if title.is_empty() { "Untitled chapter".into() } else { title },
+                start,
+                end,
+            })
+        })
+        .collect();
+    if found.len() > 1 { found } else { vec![] }
 }
 
 const NOT_SUPPORTED: &str = "Paste a link from YouTube, Twitch or Instagram.";
@@ -196,7 +223,7 @@ pub async fn playlist(input: &str, cookies: Option<&str>) -> Result<Playlist, St
         .lines()
         .find(|l| l.starts_with('{'))
         .and_then(|l| serde_json::from_str(l).ok())
-        .ok_or_else(|| errors::friendly(&out.stderr))?;
+        .ok_or_else(|| errors::report(url.as_str(), &out.stderr))?;
     let entries = playlist_entries(&json);
     if entries.is_empty() {
         return Err("This playlist has no videos that can be downloaded.".into());
@@ -227,6 +254,7 @@ fn playlist_entries(json: &Value) -> Vec<PlaylistEntry> {
 
 pub async fn fetch(input: &str, cookies: Option<&str>) -> Result<VideoInfo, String> {
     let (url, platform) = check_url(input)?;
+    errors::forget(url.as_str());
     let mut cmd = process::command(Tool::YtDlp)?;
     cmd.args(base_args(cookies)?)
         .args(["--dump-json", "--no-warnings", "--"])
@@ -238,7 +266,7 @@ pub async fn fetch(input: &str, cookies: Option<&str>) -> Result<VideoInfo, Stri
         .find(|l| l.starts_with('{'))
         .and_then(|l| serde_json::from_str(l).ok())
         .ok_or_else(|| {
-            if out.success { "There's no video at this link.".to_string() } else { errors::friendly(&out.stderr) }
+            if out.success { "There's no video at this link.".to_string() } else { errors::report(url.as_str(), &out.stderr) }
         })?;
     parse(&json, &url, platform)
 }
@@ -373,6 +401,7 @@ fn parse(json: &Value, url: &Url, platform: Platform) -> Result<VideoInfo, Strin
         has_audio,
         resolutions: resolutions(json),
         subtitles: subtitles(json),
+        chapters: chapters(json),
         item_count: json["playlist_count"].as_u64().or(json["n_entries"].as_u64()).unwrap_or(1),
     })
 }
@@ -393,6 +422,16 @@ mod tests {
         assert_eq!(found[0].title, "One");
         assert!(is_playlist(&Url::parse("https://www.youtube.com/playlist?list=PL1").unwrap()));
         assert!(!is_playlist(&Url::parse("https://www.youtube.com/watch?v=a&list=PL1").unwrap()));
+    }
+
+    #[test]
+    fn reads_chapters_when_there_are_several() {
+        let many = json!({ "chapters": [
+            { "title": "Just Chatting", "start_time": 0, "end_time": 60 },
+            { "title": "Outer Wilds", "start_time": 60, "end_time": 90 },
+        ]});
+        assert_eq!(chapters(&many).len(), 2);
+        assert!(chapters(&json!({ "chapters": [{ "start_time": 0, "end_time": 9 }] })).is_empty());
     }
 
     #[test]

@@ -31,6 +31,7 @@ export interface VideoInfo {
   resolutions: Resolution[];
   subtitles: SubtitleTrack[];
   itemCount: number;
+  chapters: { title: string; start: number; end: number }[];
 }
 
 export interface Settings {

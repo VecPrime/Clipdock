@@ -24,6 +24,7 @@ export const api = {
   hideToTray: () => invoke<void>("hide_to_tray"),
   quitApp: () => invoke<void>("quit_app"),
   fetchPlaylist: (url: string) => invoke<Playlist>("fetch_playlist", { url }),
+  copyErrorReport: (url: string, message: string, settings: string) => invoke<void>("copy_error_report", { url, message, settings }),
   loadHistory: () => invoke<HistoryEntry[]>("load_history"),
   saveHistory: (entries: HistoryEntry[]) => invoke<void>("save_history", { entries }),
   notify: (title: string, body: string, reveal: string | null = null) => invoke<void>("notify_user", { title, body, reveal }),

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Backdrop } from "./components/Backdrop";
 import { CloseDialog } from "./components/CloseDialog";
+import { CopyDetails } from "./components/CopyDetails";
 import { Alert, Close, Download, Folder, Link } from "./components/icons";
 import { OptionsPanel } from "./components/OptionsPanel";
 import { PlatformSwitcher, type Tab } from "./components/PlatformSwitcher";
@@ -305,9 +306,14 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
               ) : preview.state === "loading" ? (
                 <Loading />
               ) : preview.state === "error" ? (
-                <div role="alert" className="flex h-[153px] items-center gap-4 rounded-2xl bg-bad/10 px-6 text-[15px]">
+                <div role="alert" className="flex min-h-[153px] items-center gap-4 rounded-2xl bg-bad/10 px-6 py-4 text-[15px]">
                   <span className="shrink-0 text-bad"><Alert size={24} /></span>
-                  <p className="select-text">{preview.message}</p>
+                  <div>
+                    <p className="select-text">{preview.message}</p>
+                    {single && detectPlatform(single) && (
+                      <div className="mt-3"><CopyDetails key={single} url={single} message={preview.message} settings="reading the link" onError={setNotice} /></div>
+                    )}
+                  </div>
                 </div>
               ) : preview.state === "playlist" ? (
                 <PlaylistPicker list={preview.list} picked={preview.picked} onPick={(next) => setPreview({ ...preview, picked: next })} />
@@ -342,7 +348,7 @@ function Main({ settings, setSettings }: { settings: Settings; setSettings: (s: 
 
             {info?.duration && !batch && (
               <div className="mt-5 border-t border-white/10 pt-4">
-                <TrimBar key={info.id} duration={info.duration} trim={options.trim} onChange={(trim) => setOptions((o) => ({ ...o, trim }))} />
+                <TrimBar key={info.id} chapters={info.chapters} duration={info.duration} trim={options.trim} onChange={(trim) => setOptions((o) => ({ ...o, trim }))} />
               </div>
             )}
             <div className="mt-4 border-t border-white/10 pt-5">

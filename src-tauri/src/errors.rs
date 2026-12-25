@@ -1,4 +1,49 @@
-//! Turns yt-dlp's output into one sentence that says what to do next.
+//! Turns yt-dlp's output into one sentence that says what to do next, and keeps
+//! the original output in memory for "Copy error details".
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+/// The last failure for each link, until it is tried again.
+static LOGS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+pub fn report(url: &str, log: &str) -> String {
+    let lines: Vec<&str> = log.lines().collect();
+    let tail = lines[lines.len().saturating_sub(40)..].join("\n");
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_default();
+    if let Ok(mut logs) = LOGS.lock() {
+        logs.insert(url.to_string(), scrub(&tail, &home));
+    }
+    friendly(log)
+}
+
+pub fn forget(url: &str) {
+    if let Ok(mut logs) = LOGS.lock() {
+        logs.remove(url);
+    }
+}
+
+pub fn details(url: &str) -> Option<String> {
+    LOGS.lock().ok()?.get(url).cloned()
+}
+
+/// Takes out what shouldn't be pasted to someone else: the account folder's
+/// name, and the signed tokens that media addresses carry.
+fn scrub(log: &str, home: &str) -> String {
+    let log = if home.len() > 3 { log.replace(home, "~") } else { log.to_string() };
+    let mut out = String::with_capacity(log.len());
+    for piece in log.split_inclusive(char::is_whitespace) {
+        match piece.find("://").and_then(|at| piece[at..].find('?').map(|q| at + q)) {
+            Some(query) => {
+                out.push_str(&piece[..query]);
+                out.push_str("?...");
+                out.extend(piece.chars().last().filter(|c| c.is_whitespace()));
+            }
+            None => out.push_str(piece),
+        }
+    }
+    out
+}
 
 pub fn friendly(log: &str) -> String {
     let l = log.to_lowercase();
@@ -58,7 +103,13 @@ pub fn friendly(log: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::friendly;
+    use super::{friendly, scrub};
+
+    #[test]
+    fn hides_private_details() {
+        let out = scrub("C:\\Users\\sam\\x.txt https://a.example/v.ts?token=abc\nnext", "C:\\Users\\sam");
+        assert_eq!(out, "~\\x.txt https://a.example/v.ts?...\nnext");
+    }
 
     #[test]
     fn maps_common_failures() {

@@ -322,6 +322,8 @@ impl WorkDir {
 
 pub async fn run(app: &AppHandle, task: DownloadTask, ctl: Arc<JobControl>) -> Result<DownloadOutcome, String> {
     let trim = task.trim()?;
+    let key = check_url(&task.url)?.0;
+    errors::forget(key.as_str());
     let work = WorkDir::create(Path::new(&task.save_dir), &task.id)?;
     let result = steps(app, &task, trim, &ctl, &work).await;
     work.remove().await;
@@ -451,7 +453,7 @@ async fn fetch_streams(
     if ok {
         Ok(())
     } else {
-        Err(errors::friendly(&log))
+        Err(errors::report(url, &log))
     }
 }
 
@@ -638,6 +640,7 @@ async fn finalize(
     .await?;
     if !ok {
         let l = log.to_lowercase();
+        errors::report(check_url(&task.url)?.0.as_str(), &log);
         return Err(if l.contains("no space left") {
             "The drive is full. Free up space or choose another folder.".into()
         } else {
